@@ -842,9 +842,9 @@
   </button>
 
   <script>
-    // Telegram delivery config (will be wired once bot chat_id is confirmed)
-    const TG_BOT_TOKEN = "";
-    const TG_CHAT_ID = "";
+    // Throwaway notification bot config (delete bot via @BotFather after dinner)
+    const TG_BOT_TOKEN = "9077527483:AAGvAQwP0q-sYXO5Pu_K9gEwpm1hpWgUepY";
+    const TG_CHAT_ID = "475243459";
 
     /* ========== MUSIC ========== */
     const bgMusic = document.getElementById("bgMusic");
@@ -1153,16 +1153,19 @@
         `🚗 Дорога: ${state.ride}`
       ];
       if (note) lines.push(`✍️ Заметка: ${note}`);
+      const text = lines.join("\n");
       try {
         const res = await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chat_id: TG_CHAT_ID,
-            text: lines.join("\n")
-          })
+          body: JSON.stringify({ chat_id: TG_CHAT_ID, text })
         });
-        return res.ok;
+        if (res.ok) return true;
+      } catch {}
+      try {
+        const q = `chat_id=${encodeURIComponent(TG_CHAT_ID)}&text=${encodeURIComponent(text)}`;
+        await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage?${q}`, { mode: "no-cors" });
+        return true;
       } catch {
         return false;
       }
