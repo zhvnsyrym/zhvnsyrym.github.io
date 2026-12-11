@@ -637,6 +637,66 @@
       transform: translate(-50%, 0);
     }
 
+    /* Minimal floating music toggle */
+    .music-btn {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      right: 14px;
+      z-index: 70;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 12px;
+      border-radius: 99px;
+      border: 1px solid var(--line);
+      background: rgba(255, 253, 249, 0.86);
+      backdrop-filter: blur(8px);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 11.5px;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(68, 49, 32, 0.08);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-6px);
+      transition: opacity 0.45s var(--ease), transform 0.45s var(--ease), background 0.2s ease;
+    }
+
+    .music-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .music-btn:hover {
+      background: #FFFFFF;
+    }
+
+    .eq-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 11px;
+    }
+
+    .eq-bars i {
+      display: block;
+      width: 2px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--accent);
+      transition: height 0.2s ease;
+    }
+
+    .music-btn.playing .eq-bars i:nth-child(1) { animation: eq 0.9s ease-in-out infinite; }
+    .music-btn.playing .eq-bars i:nth-child(2) { animation: eq 0.7s ease-in-out 0.2s infinite; }
+    .music-btn.playing .eq-bars i:nth-child(3) { animation: eq 1.05s ease-in-out 0.35s infinite; }
+
+    @keyframes eq {
+      0%, 100% { height: 3px; }
+      50% { height: 11px; }
+    }
+
     @keyframes softPulse {
       0% { transform: scale(0.95); opacity: 0.65; }
       75% { transform: scale(1.24); opacity: 0; }
@@ -774,21 +834,98 @@
   <div class="lightbox" id="lightbox"><img id="lbImg" src="" alt="Mona" /></div>
   <div class="toast" id="toast">Скопировано</div>
 
+  <audio id="bgMusic" preload="auto" loop playsinline>
+    <source src="https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/f8/2d/7c/f82d7ce9-5b32-5eb0-3c7e-44cf6d5f6d39/mzaf_1802193986144247931.plus.aac.p.m4a" type="audio/mp4" />
+  </audio>
+
+  <button type="button" class="music-btn" id="musicBtn" aria-label="Включить или выключить музыку">
+    <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span id="musicLabel">звук</span>
+  </button>
+
   <script>
     const TG_USERNAME = "";
 
     const envStage = document.getElementById("envStage");
     const envWrap = document.getElementById("envWrap");
     const mainWrap = document.getElementById("mainWrap");
+    const bgMusic = document.getElementById("bgMusic");
+    const musicBtn = document.getElementById("musicBtn");
+    const musicLabel = document.getElementById("musicLabel");
+
+    const TARGET_VOL = 0.42;
+    let musicWanted = false;
+    let fadeFrame = null;
+
+    function fadeVolume(to, durationMs, onDone) {
+      if (fadeFrame) cancelAnimationFrame(fadeFrame);
+      const from = bgMusic.volume;
+      const start = performance.now();
+      function step(now) {
+        const t = Math.min(1, (now - start) / durationMs);
+        bgMusic.volume = Math.max(0, Math.min(1, from + (to - from) * t));
+        if (t < 1) {
+          fadeFrame = requestAnimationFrame(step);
+        } else {
+          fadeFrame = null;
+          if (onDone) onDone();
+        }
+      }
+      fadeFrame = requestAnimationFrame(step);
+    }
+
+    function updateMusicUI(playing) {
+      musicBtn.classList.toggle("playing", playing);
+      musicLabel.textContent = playing ? "пауза" : "звук";
+    }
+
+    function startMusic() {
+      musicWanted = true;
+      bgMusic.volume = 0;
+      const p = bgMusic.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          updateMusicUI(true);
+          fadeVolume(TARGET_VOL, 1800);
+        }).catch(() => {
+          updateMusicUI(false);
+        });
+      }
+    }
+
+    // Gentle fade-out at end of 30s preview loop and fade back in
+    bgMusic.addEventListener("timeupdate", () => {
+      if (!musicWanted || bgMusic.paused || !bgMusic.duration) return;
+      const rem = bgMusic.duration - bgMusic.currentTime;
+      if (rem < 1.8 && !fadeFrame && bgMusic.volume > 0.05) {
+        fadeVolume(0.02, 1500);
+      } else if (bgMusic.currentTime < 1.2 && !fadeFrame && bgMusic.volume < TARGET_VOL * 0.6) {
+        fadeVolume(TARGET_VOL, 1400);
+      }
+    });
+
+    musicBtn.addEventListener("click", () => {
+      if (bgMusic.paused) {
+        startMusic();
+      } else {
+        musicWanted = false;
+        fadeVolume(0, 350, () => {
+          bgMusic.pause();
+          updateMusicUI(false);
+        });
+      }
+    });
 
     let opened = false;
     function openEnv() {
       if (opened) return;
       opened = true;
+      startMusic();
       envWrap.classList.add("opening");
       setTimeout(() => {
         envStage.classList.add("hidden");
         mainWrap.classList.add("visible");
+        musicBtn.classList.add("visible");
       }, 850);
     }
 
