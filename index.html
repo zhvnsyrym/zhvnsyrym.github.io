@@ -807,18 +807,6 @@
 
         <div>
           <div class="field-head">
-            <span class="row-label">С чего начнём?</span>
-          </div>
-          <div class="pills" data-group="start">
-            <button type="button" class="pill selected" data-val="с тёплого чая">с чая</button>
-            <button type="button" class="pill" data-val="сразу с ужина">сразу ужин</button>
-            <button type="button" class="pill" data-val="с десерта">с десерта</button>
-            <button type="button" class="pill" data-val="решим на месте">на месте</button>
-          </div>
-        </div>
-
-        <div>
-          <div class="field-head">
             <span class="row-label">Дорога</span>
           </div>
           <div class="pills" data-group="ride">
@@ -1118,7 +1106,6 @@
     const state = {
       day: "вс, 13 декабря",
       time: "19:30",
-      start: "с тёплого чая",
       ride: "заехать за Вами"
     };
 
@@ -1163,7 +1150,6 @@
         "",
         `📅 День: ${state.day}`,
         `🕖 Время: ${state.time}`,
-        `🍵 Начнём: ${state.start}`,
         `🚗 Дорога: ${state.ride}`
       ];
       if (note) lines.push(`✍️ Заметка: ${note}`);
@@ -1190,7 +1176,7 @@
       const sent = await sendToTelegram(note);
 
       const rideDisplay = state.ride === "заехать за Вами" ? "заеду за Вами" : "встретимся на месте";
-      let html = `<strong>${state.day}, ${state.time}</strong><br>начнём ${state.start} · ${rideDisplay}`;
+      let html = `<strong>${state.day}, ${state.time}</strong><br>${rideDisplay}`;
       if (note) html += `<br><em>«${note.replace(/</g, "&lt;")}»</em>`;
       doneSummary.innerHTML = html;
       doneStatus.textContent = sent ? "Всё прилетело мне в чат — столик на мне" : "Сохранено — скоро напишу по брони";
