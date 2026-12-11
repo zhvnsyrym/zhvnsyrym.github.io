@@ -741,7 +741,7 @@
     <article class="postcard">
       <header class="top-note">
         <div class="top-hand">un soir</div>
-        <h1 class="top-title">Пойдём <em>на ужин</em> в&nbsp;Mona?</h1>
+        <h1 class="top-title">Буду рад разделить <em>с&nbsp;Вами</em> этот&nbsp;ужин</h1>
       </header>
 
       <div class="polaroids" id="polaroids">
@@ -784,7 +784,7 @@
       <!-- INTERACTIVE FORM -->
       <div class="form-block" id="formBlock">
         <div>
-          <span class="row-label">Когда тебе удобнее?</span>
+          <span class="row-label">Когда Вам удобнее?</span>
           <div class="pills" data-group="day">
             <button type="button" class="pill selected" data-val="вс, 13 декабря">вс, 13 дек</button>
             <button type="button" class="pill" data-val="пн, 14 декабря">пн, 14 дек</button>
@@ -805,25 +805,20 @@
         <div>
           <span class="row-label">Дорога</span>
           <div class="pills" data-group="ride">
-            <button type="button" class="pill selected" data-val="заехать за мной">заехать за тобой</button>
-            <button type="button" class="pill" data-val="встретимся на месте">встретимся там</button>
+            <button type="button" class="pill selected" data-val="заехать за мной">заехать за Вами</button>
+            <button type="button" class="pill" data-val="встретимся на месте">встретимся в Mona</button>
           </div>
         </div>
 
-        <button type="button" class="submit-btn" id="submitBtn">Пойдём 🤎</button>
-
-        <div class="alt-wrap">
-          <button type="button" class="alt-btn" id="altBtn">если не получается в эти дни</button>
-          <p class="alt-msg" id="altMsg">Напиши, когда будет удобно — перенесём :)</p>
-        </div>
+        <button type="button" class="submit-btn" id="submitBtn">Увидимся в Mona 🤎</button>
       </div>
 
       <!-- DONE STATE -->
       <div class="done-block" id="doneBlock">
-        <div class="done-hand">договорились 🤎</div>
+        <div class="done-hand">до встречи 🤎</div>
         <div class="done-summary" id="doneSummary"></div>
         <div class="done-actions">
-          <button type="button" class="submit-btn" id="copyBtn" style="margin-top:0;">Скопировать ответ для чата</button>
+          <button type="button" class="submit-btn" id="copyBtn" style="margin-top:0;">Скопировать для чата</button>
           <a class="secondary-btn" id="tgBtn" href="#" target="_blank" rel="noopener noreferrer">Отправить в Telegram</a>
         </div>
         <button type="button" class="edit-btn" id="editBtn">поменять выбор</button>
@@ -982,10 +977,6 @@
       });
     });
 
-    document.getElementById("altBtn").addEventListener("click", () => {
-      document.getElementById("altMsg").classList.toggle("show");
-    });
-
     const formBlock = document.getElementById("formBlock");
     const doneBlock = document.getElementById("doneBlock");
     const doneSummary = document.getElementById("doneSummary");
@@ -993,11 +984,12 @@
     const toast = document.getElementById("toast");
 
     function replyText() {
-      return `Пойдём в Mona — ${state.day} в ${state.time} (${state.ride})`;
+      return `Mona — ${state.day} в ${state.time} (${state.ride})`;
     }
 
     document.getElementById("submitBtn").addEventListener("click", () => {
-      doneSummary.innerHTML = `<strong>Mona</strong> · Мухамедханова, 1/1<br>${state.day}, ${state.time} · ${state.ride}`;
+      const displayRide = state.ride === "заехать за мной" ? "заеду за Вами" : "встретимся в Mona";
+      doneSummary.innerHTML = `<strong>Mona</strong> · Мухамедханова, 1/1<br>${state.day}, ${state.time} · ${displayRide}`;
       const txt = replyText();
       tgBtn.href = TG_USERNAME
         ? `https://t.me/${TG_USERNAME}?text=${encodeURIComponent(txt)}`
