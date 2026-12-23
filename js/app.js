@@ -258,7 +258,7 @@ stageEl.addEventListener('pointermove', (e) => {
     const pts = Array.from(activePointers.values());
     const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     if (pinchStartDist > 0) {
-      zoomDist = THREE.MathUtils.clamp(pinchStartZoom * (pinchStartDist / dist), 4.2, 11.5);
+      zoomDist = THREE.MathUtils.clamp(pinchStartZoom * (pinchStartDist / dist), 4.2, 22.0);
     }
     return;
   }
@@ -284,7 +284,7 @@ stageEl.addEventListener('pointercancel', releasePointer);
 
 stageEl.addEventListener('wheel', (e) => {
   e.preventDefault();
-  zoomDist = THREE.MathUtils.clamp(zoomDist + e.deltaY * 0.004, 4.2, 11.5);
+  zoomDist = THREE.MathUtils.clamp(zoomDist + e.deltaY * 0.005, 4.2, 22.0);
 }, { passive: false });
 
 /* ================= RESIZE & RENDER LOOP ================= */
