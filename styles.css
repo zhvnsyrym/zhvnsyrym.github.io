@@ -401,6 +401,26 @@ html, body {
   background: var(--accent-bg);
 }
 
+.gal-add-card {
+  flex: 0 0 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--muted);
+  padding: 0;
+}
+
+.gal-add-card:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+  background: var(--accent-bg);
+}
+
 .gal-num {
   font-family: var(--sans);
   font-size: 20px;
@@ -660,10 +680,16 @@ body.admin-mode .admin-bar { display: block; }
 }
 
 .builder-footer {
-  display: grid;
-  grid-template-columns: 1fr 1.5fr;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   margin-top: 4px;
+}
+
+.builder-footer-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
 .btn-primary {

@@ -62,20 +62,20 @@ const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
 camera.position.set(0, 2.8, 8.8);
 camera.lookAt(0, 0.05, 0);
 
-// Bright, clean pastel editorial studio lighting (silky petals, zero dark inner shadows!)
-const hemiLight = new THREE.HemisphereLight(0xfffaf6, 0x9c7686, 1.05);
+// Sculptural high-contrast studio lighting (silky petals + crisp 3D depth on blooms & vases!)
+const hemiLight = new THREE.HemisphereLight(0xfffaf6, 0x735262, 0.78);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xfff8f2, 1.25);
-keyLight.position.set(4.0, 7.5, 5.5);
+const keyLight = new THREE.DirectionalLight(0xfff7f0, 1.55);
+keyLight.position.set(4.5, 7.5, 5.2);
 scene.add(keyLight);
 
-const fillLight = new THREE.DirectionalLight(0xffe4ee, 0.72);
-fillLight.position.set(-5.0, 2.8, 3.8);
+const fillLight = new THREE.DirectionalLight(0xffdce9, 0.45);
+fillLight.position.set(-5.2, 2.2, 3.2);
 scene.add(fillLight);
 
-const rimLight = new THREE.DirectionalLight(0xfff2e8, 0.82);
-rimLight.position.set(0.4, 5.0, -5.5);
+const rimLight = new THREE.DirectionalLight(0xfff0e4, 0.98);
+rimLight.position.set(0.4, 5.2, -5.8);
 scene.add(rimLight);
 
 // Pivot group rotated by drag + auto-spin
@@ -173,11 +173,13 @@ function rebuildScene() {
       currentArrangement.position.y -= center.y;
       currentArrangement.position.z -= center.z;
     }
-    const maxDim = Math.max(size.y, size.x * 0.92, 2.6);
     const vFov = (camera.fov * Math.PI) / 180;
-    const fitDist = (maxDim * 0.5) / Math.tan(vFov * 0.5) * 1.48;
+    const hFov = 2 * Math.atan(Math.tan(vFov * 0.5) * Math.max(0.45, camera.aspect));
+    const distV = (Math.max(size.y, 2.4) * 0.5) / Math.tan(vFov * 0.5);
+    const distH = (Math.max(size.x, 2.2) * 0.5) / Math.tan(hFov * 0.5);
+    const fitDist = Math.max(distV, distH) * 1.32;
     if (Number.isFinite(fitDist)) {
-      zoomDist = THREE.MathUtils.clamp(fitDist, 6.8, 13.5);
+      zoomDist = THREE.MathUtils.clamp(fitDist, 6.2, 14.5);
     }
   }
 
@@ -467,6 +469,101 @@ function renderGallery() {
 
     galleryStrip.appendChild(card);
   });
+
+  // "+" quick-create card right next to №1, №2...
+  const addCard = document.createElement('button');
+  addCard.type = 'button';
+  addCard.className = 'gal-card gal-add-card';
+  addCard.title = 'Собрать новый букет';
+  addCard.setAttribute('aria-label', 'Собрать новый букет');
+  addCard.textContent = '+';
+  addCard.addEventListener('click', () => {
+    startFreshCustomBouquet();
+    switchDockTab('builder');
+  });
+  galleryStrip.appendChild(addCard);
+}
+
+function switchDockTab(tabKey) {
+  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabKey));
+  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${tabKey}`));
+}
+
+function startFreshCustomBouquet() {
+  appState.activeGalleryId = null;
+  appState.bouquet = {
+    id: null,
+    number: store.nextNumberLabel() + ' (черновик)',
+    official: false,
+    presetType: null,
+    subtitle: '',
+    wrap: 'vellum',
+    ribbon: '#ecc0ce',
+    palette: 'blush',
+    seed: Math.floor(Math.random() * 99999),
+    counts: { ranunculus: 4, peony: 2, matthiola: 2 },
+  };
+  appState.bouquet.subtitle = buildAutoSubtitle(appState.bouquet.counts);
+  appState.showWrap = true;
+  wrapToggleBtn.classList.add('active');
+  if (appState.viewMode === 'vase') {
+    appState.viewMode = 'both';
+    document.querySelectorAll('#viewSegment .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'both'));
+  }
+  renderGallery();
+  syncBuilderUI();
+  rebuildScene();
+}
+
+function generateRandomBouquet() {
+  const mainPool = ['peony_rose', 'ranunculus', 'peony', 'tulip', 'daisy', 'hydrangea'];
+  const accentPool = ['matthiola', 'eucalyptus'];
+  const palettes = [...Object.keys(COLOR_PALETTES), 'mix'];
+  const wraps = Object.keys(WRAP_STYLES);
+
+  // Shuffle main pool and pick 2-3 harmonious flower varieties
+  const shuffled = [...mainPool].sort(() => Math.random() - 0.5);
+  const pickCount = 2 + Math.floor(Math.random() * 2); // 2 or 3
+  const counts = {};
+
+  for (let i = 0; i < pickCount; i++) {
+    const fl = shuffled[i];
+    const qty = fl === 'hydrangea' ? (2 + Math.floor(Math.random() * 3)) : (3 + Math.floor(Math.random() * 5));
+    counts[fl] = qty;
+  }
+
+  // 75% chance to add delicate Matthiola or Eucalyptus accent
+  if (Math.random() < 0.78) {
+    const acc = accentPool[Math.floor(Math.random() * accentPool.length)];
+    counts[acc] = 2 + Math.floor(Math.random() * 3);
+  }
+
+  const pal = palettes[Math.floor(Math.random() * palettes.length)];
+  const wrap = wraps[Math.floor(Math.random() * wraps.length)];
+  const ribbonObj = RIBBON_COLORS[Math.floor(Math.random() * RIBBON_COLORS.length)];
+
+  appState.activeGalleryId = null;
+  appState.bouquet = {
+    id: null,
+    number: store.nextNumberLabel() + ' (черновик)',
+    official: false,
+    presetType: null,
+    subtitle: buildAutoSubtitle(counts),
+    wrap,
+    ribbon: ribbonObj.hex,
+    palette: pal,
+    seed: Math.floor(Math.random() * 99999),
+    counts,
+  };
+  appState.showWrap = wrap !== 'none';
+  wrapToggleBtn.classList.toggle('active', appState.showWrap);
+  if (appState.viewMode === 'vase') {
+    appState.viewMode = 'both';
+    document.querySelectorAll('#viewSegment .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'both'));
+  }
+  renderGallery();
+  syncBuilderUI();
+  rebuildScene();
 }
 
 /* ---- TAB 2: CUSTOM BOUQUET BUILDER ---- */
@@ -573,6 +670,10 @@ document.getElementById('shuffleBtn').addEventListener('click', () => {
   ensureCustomMode();
   appState.bouquet.seed = Math.floor(Math.random() * 99999);
   rebuildScene();
+});
+
+document.getElementById('randomBtn').addEventListener('click', () => {
+  generateRandomBouquet();
 });
 
 saveBouquetBtn.addEventListener('click', () => {
