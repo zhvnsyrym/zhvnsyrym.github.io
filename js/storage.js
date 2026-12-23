@@ -22,6 +22,13 @@ export class GalleryStore {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length >= 2) {
+          // Keep official subtitles synced cleanly without wiping saved custom bouquets
+          for (const off of OFFICIAL_BOUQUETS) {
+            const match = parsed.find((x) => x.id === off.id);
+            if (match && !match.customTitle) {
+              match.subtitle = off.subtitle;
+            }
+          }
           return parsed;
         }
       }

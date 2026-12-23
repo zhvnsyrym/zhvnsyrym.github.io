@@ -104,28 +104,24 @@ function disposeObject3D(obj) {
   });
 }
 
-function rebuildScene() {
+function rebuildScene({ refitCamera = true } = {}) {
   pivot.remove(currentArrangement);
   disposeObject3D(currentArrangement);
   currentArrangement = new THREE.Group();
 
-  const wantBouquet = appState.viewMode === 'both' || appState.viewMode === 'bouquet';
-  const wantVase =
-    (appState.viewMode === 'both' || appState.viewMode === 'vase') &&
-    appState.vase.preset !== 'none';
-
-  // If user selected 'vase' view mode while preset is 'none', auto-select default ceramic vase
-  let vasePresetToUse = appState.vase.preset;
-  if (appState.viewMode === 'vase' && vasePresetToUse === 'none') {
-    vasePresetToUse = 'ceramic_round';
-    appState.vase.preset = vasePresetToUse;
-    syncVaseUI();
+  // If no vase is selected, never stay stuck on vase-only view
+  if (appState.vase.preset === 'none' && appState.viewMode === 'vase') {
+    appState.viewMode = 'both';
   }
 
+  const hasVase = appState.vase.preset !== 'none';
+  const wantBouquet = appState.viewMode === 'both' || appState.viewMode === 'bouquet';
+  const wantVase = hasVase && (appState.viewMode === 'both' || appState.viewMode === 'vase');
+
   let vaseObj = null;
-  if (vasePresetToUse !== 'none' && (appState.viewMode === 'both' || appState.viewMode === 'vase')) {
+  if (wantVase) {
     vaseObj = buildVase({
-      preset: vasePresetToUse,
+      preset: appState.vase.preset,
       neck: appState.vase.neck,
       belly: appState.vase.belly,
       height: appState.vase.height,
@@ -142,14 +138,11 @@ function rebuildScene() {
 
   // Position vase & bouquet harmoniously so stems drop inside vase neck!
   if (bouquetObj && vaseObj && vaseObj.group) {
-    // Place vase standing on y = -2.2
     const vaseBaseY = -2.15;
     vaseObj.group.position.y = vaseBaseY;
     currentArrangement.add(vaseObj.group);
 
-    // Seat bouquet into the vase opening
     const rimY = vaseBaseY + vaseObj.topY;
-    // With wrap: bouquet sits slightly higher resting on rim; unwrapped: stems drop deep inside vase
     const bouquetY = appState.showWrap ? rimY + 0.85 : rimY + 0.42;
     bouquetObj.group.position.y = bouquetY;
     bouquetObj.group.scale.setScalar(0.88);
@@ -163,7 +156,7 @@ function rebuildScene() {
     currentArrangement.add(vaseObj.group);
   }
 
-  // Center & auto-fit camera distance so the ENTIRE bouquet sits cleanly with generous breathing room!
+  // Center & smoothly auto-fit camera distance
   const box = new THREE.Box3().setFromObject(currentArrangement);
   if (!box.isEmpty()) {
     const center = box.getCenter(new THREE.Vector3());
@@ -179,27 +172,42 @@ function rebuildScene() {
     const distH = (Math.max(size.x, 2.2) * 0.5) / Math.tan(hFov * 0.5);
     const fitDist = Math.max(distV, distH) * 1.32;
     if (Number.isFinite(fitDist)) {
-      zoomDist = THREE.MathUtils.clamp(fitDist, 6.2, 14.5);
+      const clamped = THREE.MathUtils.clamp(fitDist, 6.2, 14.5);
+      if (refitCamera || clamped > zoomDist + 0.55) {
+        zoomDist = clamped;
+      }
     }
   }
 
   pivot.add(currentArrangement);
+  syncStageControls();
   updateStageBadge();
+}
+
+function syncStageControls() {
+  const viewSegment = document.getElementById('viewSegment');
+  const hasVase = appState.vase.preset !== 'none';
+  viewSegment.classList.toggle('hidden', !hasVase);
+  viewSegment.querySelectorAll('.seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === appState.viewMode);
+  });
+
+  // Hide "Обёртка" pill when viewing vase alone (wrapping doesn't apply to empty vase)
+  wrapToggleBtn.classList.toggle('hidden', appState.viewMode === 'vase');
+  wrapToggleBtn.classList.toggle('active', appState.showWrap && appState.bouquet.wrap !== 'none');
 }
 
 function updateStageBadge() {
   const titleEl = document.getElementById('activeTitle');
   const subEl = document.getElementById('activeSub');
-  if (appState.viewMode === 'vase') {
+  if (appState.viewMode === 'vase' && appState.vase.preset !== 'none') {
     const vp = VASE_PRESETS[appState.vase.preset];
     const vm = VASE_MATERIALS[appState.vase.materialId];
     titleEl.textContent = vp ? vp.name : 'Ваза';
     subEl.textContent = vm ? vm.name.toLowerCase() : '';
   } else {
-    titleEl.textContent = appState.bouquet.number || 'кастом';
-    subEl.textContent = appState.bouquet.official
-      ? ''
-      : (appState.bouquet.subtitle || buildAutoSubtitle(appState.bouquet.counts));
+    titleEl.textContent = appState.bouquet.number || store.nextNumberLabel();
+    subEl.textContent = appState.bouquet.subtitle || (appState.bouquet.official ? '' : buildAutoSubtitle(appState.bouquet.counts));
   }
 }
 
@@ -368,10 +376,24 @@ densityBtn.addEventListener('click', () => {
 
 // Stage quick pills
 const wrapToggleBtn = document.getElementById('wrapToggleBtn');
+let lastActiveWrap = 'vellum';
 wrapToggleBtn.addEventListener('click', () => {
-  appState.showWrap = !appState.showWrap;
-  wrapToggleBtn.classList.toggle('active', appState.showWrap);
-  rebuildScene();
+  if (appState.showWrap && appState.bouquet.wrap !== 'none') {
+    lastActiveWrap = appState.bouquet.wrap;
+    appState.showWrap = false;
+  } else {
+    appState.showWrap = true;
+    if (!appState.bouquet.wrap || appState.bouquet.wrap === 'none') {
+      appState.bouquet.wrap = lastActiveWrap || 'vellum';
+      syncBuilderUI();
+    }
+  }
+  rebuildScene({ refitCamera: false });
+});
+
+// Prevent double-tap zoom inside dock on iOS Safari
+document.getElementById('dock').addEventListener('dblclick', (e) => {
+  e.preventDefault();
 });
 
 const spinToggleBtn = document.getElementById('spinToggleBtn');
@@ -411,7 +433,7 @@ function renderGallery() {
   items.forEach((item) => {
     const card = document.createElement('div');
     card.className = 'gal-card' + (item.id === appState.activeGalleryId ? ' active' : '');
-    const subText = item.official ? '' : (item.subtitle || buildAutoSubtitle(item.counts));
+    const subText = item.subtitle || (item.official ? '' : buildAutoSubtitle(item.counts));
     card.innerHTML = `
       <div class="gal-num">
         <span>${item.number}</span>
@@ -545,7 +567,7 @@ function generateRandomBouquet() {
   appState.activeGalleryId = null;
   appState.bouquet = {
     id: null,
-    number: store.nextNumberLabel() + ' (черновик)',
+    number: store.nextNumberLabel(),
     official: false,
     presetType: null,
     subtitle: buildAutoSubtitle(counts),
@@ -575,44 +597,64 @@ const ribbonRow = document.getElementById('ribbonRow');
 
 function ensureCustomMode() {
   // Detach from official handcrafted preset layout as soon as user edits flowers/palette
-  if (appState.bouquet.presetType) {
+  if (appState.bouquet.presetType || appState.bouquet.official) {
     appState.bouquet.presetType = null;
-    appState.bouquet.number = store.nextNumberLabel() + ' (черновик)';
+    appState.bouquet.official = false;
+    appState.bouquet.number = store.nextNumberLabel();
     appState.bouquet.subtitle = buildAutoSubtitle(appState.bouquet.counts);
     appState.activeGalleryId = null;
     renderGallery();
   }
 }
 
-function syncBuilderUI() {
-  const counts = appState.bouquet.counts || {};
-  let total = 0;
+let flowerRowsInitialized = false;
+
+function initFlowerRows() {
+  if (flowerRowsInitialized) return;
+  flowerRowsInitialized = true;
   flowerGrid.innerHTML = '';
 
   FLOWER_CATALOG.forEach((fl) => {
-    const qty = counts[fl.id] || 0;
-    total += qty;
     const row = document.createElement('div');
-    row.className = 'fl-row' + (qty > 0 ? ' has' : '');
+    row.className = 'fl-row';
+    row.dataset.flowerId = fl.id;
     row.innerHTML = `
       <span class="fl-name">${fl.icon} ${fl.name}</span>
       <span class="fl-stepper">
         <button type="button" class="step-btn" data-d="-1">−</button>
-        <span class="step-val">${qty}</span>
+        <span class="step-val">0</span>
         <button type="button" class="step-btn" data-d="1">+</button>
       </span>
     `;
     row.querySelectorAll('.step-btn').forEach((sb) => {
-      sb.addEventListener('click', () => {
+      sb.addEventListener('click', (e) => {
+        e.preventDefault();
         ensureCustomMode();
         const next = Math.max(0, Math.min(20, (appState.bouquet.counts[fl.id] || 0) + Number(sb.dataset.d)));
         appState.bouquet.counts[fl.id] = next;
         appState.bouquet.subtitle = buildAutoSubtitle(appState.bouquet.counts);
         syncBuilderUI();
-        rebuildScene();
+        rebuildScene({ refitCamera: false });
       });
     });
     flowerGrid.appendChild(row);
+  });
+}
+
+function syncBuilderUI() {
+  initFlowerRows();
+  const counts = appState.bouquet.counts || {};
+  let total = 0;
+
+  FLOWER_CATALOG.forEach((fl) => {
+    const qty = counts[fl.id] || 0;
+    total += qty;
+    const row = flowerGrid.querySelector(`[data-flower-id="${fl.id}"]`);
+    if (row) {
+      row.classList.toggle('has', qty > 0);
+      const valEl = row.querySelector('.step-val');
+      if (valEl) valEl.textContent = String(qty);
+    }
   });
   flowerTotalHint.textContent = `${total} шт.`;
 
@@ -776,6 +818,18 @@ function refreshInstaxPreview() {
   instaxPreviewImg.src = lastInstaxCanvas.toDataURL('image/png');
 }
 
+let captionEditedManually = false;
+
+function defaultExportCaption() {
+  if (appState.viewMode === 'vase' && appState.vase.preset !== 'none') {
+    const vp = VASE_PRESETS[appState.vase.preset];
+    return vp ? vp.name.toLowerCase() : 'ваза';
+  }
+  const num = appState.bouquet.number || '';
+  const sub = appState.bouquet.official ? appState.bouquet.subtitle : '';
+  return sub ? `${num} · ${sub}` : num;
+}
+
 document.getElementById('instaxOpenBtn').addEventListener('click', () => {
   // Camera shutter flash effect
   flashOverlay.classList.add('flash');
@@ -783,8 +837,8 @@ document.getElementById('instaxOpenBtn').addEventListener('click', () => {
     setTimeout(() => flashOverlay.classList.remove('flash'), 60);
   });
 
-  if (!instaxCaption.value) {
-    instaxCaption.value = appState.viewMode === 'vase' ? 'vase' : (appState.bouquet.number || '');
+  if (!captionEditedManually) {
+    instaxCaption.value = defaultExportCaption();
     appState.instaxCaption = instaxCaption.value;
   }
   refreshInstaxPreview();
@@ -806,6 +860,7 @@ document.querySelectorAll('#frameRow .chip').forEach((btn) => {
 });
 
 instaxCaption.addEventListener('input', () => {
+  captionEditedManually = instaxCaption.value.trim().length > 0;
   appState.instaxCaption = instaxCaption.value;
   refreshInstaxPreview();
 });
@@ -824,7 +879,7 @@ document.getElementById('instaxSaveBtn').addEventListener('click', async () => {
 document.getElementById('instaxShareBtn').addEventListener('click', async () => {
   if (!lastInstaxCanvas) return;
   const res = await downloadOrShareInstax(lastInstaxCanvas, `flora-export-${Date.now()}.png`, true);
-  if (res === 'downloaded') showToast('Сохранено PNG (шаринг доступен с телефона)');
+  if (res === 'downloaded') showToast('Сохранено');
 });
 
 /* ================= HIDDEN ADMIN MODE ================= */
