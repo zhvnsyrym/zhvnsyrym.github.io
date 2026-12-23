@@ -18,7 +18,7 @@ const store = new GalleryStore();
 const appState = {
   renderMode: 'ascii', // 'ascii' | '3d'
   asciiDensity: 'medium', // 'coarse' | 'medium' | 'fine'
-  viewMode: 'both', // 'both' | 'bouquet' | 'vase'
+  viewMode: 'bouquet', // 'bouquet' | 'both'
   showWrap: true,
   autoSpin: true,
   activeGalleryId: 'official-1',
@@ -186,14 +186,12 @@ function rebuildScene({ refitCamera = true } = {}) {
 
 function syncStageControls() {
   const viewSegment = document.getElementById('viewSegment');
-  const hasVase = appState.vase.preset !== 'none';
-  viewSegment.classList.toggle('hidden', !hasVase);
+  const activeMode = (appState.viewMode === 'both' && appState.vase.preset !== 'none') ? 'both' : 'bouquet';
   viewSegment.querySelectorAll('.seg-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.view === appState.viewMode);
+    b.classList.toggle('active', b.dataset.view === activeMode);
   });
 
-  // Hide "Обёртка" pill when viewing vase alone (wrapping doesn't apply to empty vase)
-  wrapToggleBtn.classList.toggle('hidden', appState.viewMode === 'vase');
+  wrapToggleBtn.classList.remove('hidden');
   wrapToggleBtn.classList.toggle('active', appState.showWrap && appState.bouquet.wrap !== 'none');
 }
 
@@ -402,11 +400,29 @@ spinToggleBtn.addEventListener('click', () => {
   spinToggleBtn.classList.toggle('active', appState.autoSpin);
 });
 
+function pickRandomVase() {
+  const presetKeys = Object.keys(VASE_PRESETS).filter((k) => k !== 'none');
+  const matKeys = Object.keys(VASE_MATERIALS);
+  const key = presetKeys[Math.floor(Math.random() * presetKeys.length)];
+  const vp = VASE_PRESETS[key];
+  appState.vase.preset = key;
+  appState.vase.neck = vp.neck;
+  appState.vase.belly = vp.belly;
+  appState.vase.height = vp.height;
+  appState.vase.materialId = matKeys[Math.floor(Math.random() * matKeys.length)];
+  syncVaseUI();
+}
+
 document.querySelectorAll('#viewSegment .seg-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#viewSegment .seg-btn').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    appState.viewMode = btn.dataset.view;
+    const mode = btn.dataset.view;
+    if (mode === 'both') {
+      pickRandomVase();
+      appState.viewMode = 'both';
+      switchDockTab('vase');
+    } else {
+      appState.viewMode = 'bouquet';
+    }
     rebuildScene();
   });
 });
@@ -751,6 +767,9 @@ function syncVaseUI() {
         appState.vase.neck = vp.neck;
         appState.vase.belly = vp.belly;
         appState.vase.height = vp.height;
+        appState.viewMode = 'both';
+      } else {
+        appState.viewMode = 'bouquet';
       }
       syncVaseUI();
       rebuildScene();
@@ -773,6 +792,7 @@ function syncVaseUI() {
     btn.addEventListener('click', () => {
       appState.vase.materialId = key;
       if (appState.vase.preset === 'none') appState.vase.preset = 'ceramic_round';
+      appState.viewMode = 'both';
       syncVaseUI();
       rebuildScene();
     });
