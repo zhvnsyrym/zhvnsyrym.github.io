@@ -2,378 +2,213 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#12100E" />
-  <title>zhvnsyrym</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="theme-color" content="#0c0b0d" />
+  <title>flora — галерея букетов</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg: #12100E;
-      --ink: #F5EDE2;
-      --muted: #9A8F83;
-      --glow: rgba(235, 178, 102, 0.16);
-      --ease: cubic-bezier(0.22, 1, 0.36, 1);
-    }
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
     }
+  </script>
 
-    html, body {
-      min-height: 100svh;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      display: grid;
-      place-items: center;
-      overflow: hidden;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* Warm breathing ambient glow */
-    .ambient-glow {
-      position: fixed;
-      left: 50%;
-      top: 46%;
-      width: min(640px, 130vw);
-      height: min(640px, 130vw);
-      transform: translate(-50%, -50%);
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(238, 180, 102, 0.18) 0%, rgba(196, 128, 72, 0.06) 42%, transparent 72%);
-      pointer-events: none;
-      z-index: 1;
-      animation: breathe 5.5s ease-in-out infinite;
-      transition: opacity 0.8s ease;
-    }
-
-    body.lights-out .ambient-glow {
-      opacity: 0.06;
-    }
-
-    /* Subtle analog film grain */
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 20;
-      opacity: 0.036;
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    }
-
-    canvas#dust {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 2;
-    }
-
-    main {
-      position: relative;
-      z-index: 10;
-      text-align: center;
-      padding: 32px 24px;
-      max-width: 420px;
-      animation: fadeIn 0.9s var(--ease) forwards;
-    }
-
-    .emoji-btn {
-      appearance: none;
-      background: none;
-      border: none;
-      display: inline-block;
-      font-size: 48px;
-      line-height: 1;
-      margin-bottom: 18px;
-      cursor: pointer;
-      user-select: none;
-      filter: drop-shadow(0 0 20px rgba(242, 184, 102, 0.45));
-      animation: floaty 3.8s ease-in-out infinite;
-      transition: transform 0.35s var(--ease), opacity 0.35s ease, filter 0.5s ease;
-    }
-
-    .emoji-btn:active {
-      transform: scale(0.9);
-    }
-
-    body.lights-out .emoji-btn {
-      filter: drop-shadow(0 0 6px rgba(200, 190, 180, 0.18));
-    }
-
-    .copy-wrap {
-      transition: opacity 0.45s var(--ease), transform 0.45s var(--ease), filter 0.45s var(--ease);
-    }
-
-    .copy-wrap.swap {
-      opacity: 0;
-      transform: translateY(6px);
-      filter: blur(4px);
-    }
-
-    h1 {
-      font-family: 'Caveat', cursive;
-      font-weight: 500;
-      font-size: clamp(34px, 8.5vw, 46px);
-      line-height: 1.12;
-      color: var(--ink);
-      letter-spacing: 0.01em;
-    }
-
-    p {
-      margin-top: 10px;
-      font-size: 14px;
-      color: var(--muted);
-      letter-spacing: 0.02em;
-      line-height: 1.5;
-    }
-
-    .spark-btn {
-      margin-top: 22px;
-      appearance: none;
-      border: 1px solid rgba(235, 198, 144, 0.22);
-      background: rgba(255, 245, 230, 0.04);
-      color: #E7D2B5;
-      font-family: 'Inter', sans-serif;
-      font-size: 12.5px;
-      padding: 9px 16px;
-      border-radius: 99px;
-      cursor: pointer;
-      opacity: 0;
-      transform: translateY(8px);
-      pointer-events: none;
-      transition: opacity 0.55s var(--ease), transform 0.55s var(--ease), background 0.2s ease, border-color 0.2s ease;
-    }
-
-    .spark-btn.visible {
-      opacity: 1;
-      transform: translateY(0);
-      pointer-events: auto;
-    }
-
-    .spark-btn:hover {
-      background: rgba(238, 184, 108, 0.12);
-      border-color: rgba(238, 184, 108, 0.45);
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    @keyframes floaty {
-      0%, 100% { transform: translateY(0) rotate(-1deg); }
-      50% { transform: translateY(-5px) rotate(1.5deg); }
-    }
-
-    @keyframes breathe {
-      0%, 100% { transform: translate(-50%, -50%) scale(0.96); opacity: 0.85; }
-      50% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; }
-    }
-  </style>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="ambient-glow" id="ambientGlow"></div>
-  <canvas id="dust"></canvas>
+  <div class="app">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <button type="button" class="brand-btn" id="brandBtn" title="flora">
+        flora <span class="admin-dot" id="adminDot" title="Режим администратора">admin</span>
+      </button>
 
-  <main>
-    <button type="button" class="emoji-btn" id="emojiBtn" aria-label="Свеча">🕯️</button>
-    <div class="copy-wrap" id="copyWrap">
-      <h1 id="headline">тут пока ничего нет</h1>
-      <p id="subline">заходи позже</p>
+      <div class="mode-switch" role="tablist" aria-label="Режим отображения">
+        <button type="button" class="mode-btn active" data-render="ascii">ASCII</button>
+        <button type="button" class="mode-btn" data-render="3d">Soft 3D</button>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" class="icon-pill" id="densityBtn" title="Плотность ASCII">
+          <span id="densityLabel">M</span>
+        </button>
+        <button type="button" class="instax-btn" id="instaxOpenBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 14a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2.2a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z"/></svg>
+          <span>Экспорт</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 3D / ASCII STAGE -->
+    <section class="stage" id="stage">
+      <canvas id="webglCanvas" class="stage-canvas active"></canvas>
+      <div class="flash-overlay" id="flashOverlay"></div>
+
+      <!-- Subtle floating status / label -->
+      <div class="stage-badge" id="stageBadge">
+        <strong id="activeTitle">№1</strong>
+        <span id="activeSub"></span>
+      </div>
+
+      <!-- Stage quick controls -->
+      <div class="stage-pills">
+        <button type="button" class="quick-pill active" id="wrapToggleBtn">Обёртка</button>
+        <div class="view-segment" id="viewSegment">
+          <button type="button" class="seg-btn active" data-view="both">Вместе</button>
+          <button type="button" class="seg-btn" data-view="bouquet">Букет</button>
+          <button type="button" class="seg-btn" data-view="vase">Ваза</button>
+        </div>
+        <button type="button" class="quick-pill active" id="spinToggleBtn" title="Автовращение">↻</button>
+      </div>
+    </section>
+
+    <!-- BOTTOM DOCK -->
+    <aside class="dock" id="dock">
+      <nav class="dock-tabs">
+        <button type="button" class="tab-btn active" data-tab="gallery">Галерея</button>
+        <button type="button" class="tab-btn" data-tab="builder">Собрать</button>
+        <button type="button" class="tab-btn" data-tab="vase">Ваза</button>
+      </nav>
+
+      <div class="dock-body">
+        <!-- TAB 1: GALLERY -->
+        <div class="tab-panel active" id="panel-gallery">
+          <div class="gallery-strip" id="galleryStrip"></div>
+
+          <!-- Hidden Admin Toolbar (visible only when admin unlocked) -->
+          <div class="admin-bar" id="adminBar">
+            <div class="admin-bar-head">
+              <span>Админ-панель</span>
+              <button type="button" class="mini-text-btn" id="adminExitBtn">Выйти</button>
+            </div>
+            <div class="admin-bar-actions">
+              <button type="button" class="admin-chip" id="adminSaveOfficialBtn">Сохранить текущий как официальный</button>
+              <button type="button" class="admin-chip" id="adminExportBtn">Экспорт JSON</button>
+              <button type="button" class="admin-chip" id="adminImportBtn">Импорт JSON</button>
+              <button type="button" class="admin-chip danger" id="adminResetBtn">Сброс к №1–№2</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: CUSTOM BOUQUET BUILDER -->
+        <div class="tab-panel" id="panel-builder">
+          <div class="builder-section">
+            <div class="sec-head">
+              <span>Цветы</span>
+              <span class="sec-hint" id="flowerTotalHint">10 шт.</span>
+            </div>
+            <div class="flower-grid" id="flowerGrid"></div>
+          </div>
+
+          <div class="builder-section">
+            <div class="sec-head"><span>Оттенок цветов</span></div>
+            <div class="swatch-row" id="paletteRow"></div>
+          </div>
+
+          <div class="builder-section">
+            <div class="sec-head"><span>Обёртка</span></div>
+            <div class="chip-row" id="wrapRow"></div>
+          </div>
+
+          <div class="builder-section">
+            <div class="sec-head"><span>Лента</span></div>
+            <div class="swatch-row" id="ribbonRow"></div>
+          </div>
+
+          <div class="builder-footer">
+            <button type="button" class="btn-secondary" id="shuffleBtn">Перемешать</button>
+            <button type="button" class="btn-primary" id="saveBouquetBtn">Сохранить как №3</button>
+          </div>
+        </div>
+
+        <!-- TAB 3: VASE BUILDER -->
+        <div class="tab-panel" id="panel-vase">
+          <div class="builder-section">
+            <div class="sec-head"><span>Форма вазы</span></div>
+            <div class="chip-row" id="vasePresetRow"></div>
+          </div>
+
+          <div class="builder-section" id="vaseSlidersWrap">
+            <div class="sec-head"><span>Подкрутить форму</span></div>
+            <div class="sliders-grid">
+              <label class="slider-item">
+                <span>Горлышко</span>
+                <input type="range" id="vaseNeck" min="0" max="100" value="42" />
+              </label>
+              <label class="slider-item">
+                <span>Объём</span>
+                <input type="range" id="vaseBelly" min="0" max="100" value="85" />
+              </label>
+              <label class="slider-item">
+                <span>Высота</span>
+                <input type="range" id="vaseHeight" min="0" max="100" value="52" />
+              </label>
+            </div>
+          </div>
+
+          <div class="builder-section">
+            <div class="sec-head"><span>Материал</span></div>
+            <div class="swatch-row" id="vaseMatRow"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- INSTAX EXPORT MODAL -->
+  <div class="modal-backdrop" id="instaxModal" aria-hidden="true">
+    <div class="modal-card instax-modal-card">
+      <div class="modal-head">
+        <span>Экспорт</span>
+        <button type="button" class="close-btn" id="instaxCloseBtn" aria-label="Закрыть">×</button>
+      </div>
+
+      <div class="instax-preview-wrap">
+        <img id="instaxPreviewImg" alt="Предпросмотр" />
+      </div>
+
+      <div class="instax-controls">
+        <div class="chip-row" id="frameRow">
+          <button type="button" class="chip active" data-frame="white">Белая</button>
+          <button type="button" class="chip" data-frame="cream">Кремовая</button>
+          <button type="button" class="chip" data-frame="noir">Чёрная</button>
+        </div>
+
+        <input type="text" class="caption-input" id="instaxCaption" maxlength="36" placeholder="подпись от руки..." />
+
+        <label class="date-check">
+          <input type="checkbox" id="instaxDateCheck" checked />
+          <span>показать дату</span>
+        </label>
+
+        <div class="instax-actions">
+          <button type="button" class="btn-primary" id="instaxSaveBtn">Сохранить PNG</button>
+          <button type="button" class="btn-secondary" id="instaxShareBtn">Поделиться</button>
+        </div>
+      </div>
     </div>
-    <button type="button" class="spark-btn" id="sparkBtn">подкинуть искорок ✨</button>
-  </main>
+  </div>
 
-  <script>
-    /* ===== 1. AMBIENT WARM DUST & INTERACTIVE SPARKS ===== */
-    const canvas = document.getElementById("dust");
-    const ctx = canvas.getContext("2d");
-    let W = 0, H = 0;
-    let pointer = { x: 0, y: 0, active: false };
-    let lightsOut = false;
+  <!-- ADMIN PIN MODAL -->
+  <div class="modal-backdrop" id="adminModal" aria-hidden="true">
+    <div class="modal-card pin-modal-card">
+      <div class="modal-head">
+        <span>Доступ администратора</span>
+        <button type="button" class="close-btn" id="adminModalClose" aria-label="Закрыть">×</button>
+      </div>
+      <p class="pin-hint">Введи PIN</p>
+      <input type="password" inputmode="numeric" maxlength="8" class="caption-input" id="adminPinInput" placeholder="••••" />
+      <button type="button" class="btn-primary" id="adminPinSubmit" style="margin-top:10px;width:100%;">Войти</button>
+    </div>
+  </div>
 
-    const dust = [];
-    const sparks = [];
+  <div class="toast" id="toast" role="status"></div>
 
-    function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = window.innerWidth;
-      H = window.innerHeight;
-      canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round(H * dpr);
-      canvas.style.width = W + "px";
-      canvas.style.height = H + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    window.addEventListener("resize", resize);
-    resize();
-
-    for (let i = 0; i < 42; i++) {
-      dust.push({
-        x: Math.random() * W,
-        y: Math.random() * H,
-        r: 0.8 + Math.random() * 2.1,
-        vy: -0.12 - Math.random() * 0.28,
-        vx: (Math.random() - 0.5) * 0.18,
-        phase: Math.random() * Math.PI * 2,
-        speed: 0.008 + Math.random() * 0.014,
-        baseAlpha: 0.14 + Math.random() * 0.36
-      });
-    }
-
-    function spawnSparks(cx, cy, count = 24) {
-      const colors = ["#F6D49B", "#E6A95C", "#FFF0D6", "#D98E6A"];
-      for (let i = 0; i < count; i++) {
-        const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
-        const spd = 1.2 + Math.random() * 3.2;
-        sparks.push({
-          x: cx,
-          y: cy,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 0.6,
-          r: 1.2 + Math.random() * 2.2,
-          alpha: 0.95,
-          decay: 0.012 + Math.random() * 0.012,
-          color: colors[Math.floor(Math.random() * colors.length)]
-        });
-      }
-    }
-
-    window.addEventListener("pointermove", (e) => {
-      pointer.x = (e.clientX / W - 0.5) * 18;
-      pointer.y = (e.clientY / H - 0.5) * 18;
-      pointer.active = true;
-    }, { passive: true });
-
-    function loop() {
-      ctx.clearRect(0, 0, W, H);
-      const dim = lightsOut ? 0.22 : 1;
-
-      for (const p of dust) {
-        p.phase += p.speed;
-        p.x += p.vx + Math.sin(p.phase) * 0.16;
-        p.y += p.vy;
-
-        if (p.y < -12) { p.y = H + 12; p.x = Math.random() * W; }
-        if (p.x < -12) p.x = W + 12;
-        if (p.x > W + 12) p.x = -12;
-
-        const alpha = p.baseAlpha * (0.65 + 0.35 * Math.sin(p.phase * 1.6)) * dim;
-        const px = p.x + pointer.x * (p.r * 0.35);
-        const py = p.y + pointer.y * (p.r * 0.35);
-
-        ctx.beginPath();
-        ctx.arc(px, py, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(244, 200, 134, ${alpha.toFixed(3)})`;
-        ctx.fill();
-      }
-
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i];
-        s.x += s.vx;
-        s.y += s.vy;
-        s.vy += 0.045;
-        s.vx *= 0.99;
-        s.alpha -= s.decay;
-        if (s.alpha <= 0.02) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        ctx.save();
-        ctx.globalAlpha = s.alpha;
-        ctx.fillStyle = s.color;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      requestAnimationFrame(loop);
-    }
-    loop();
-
-    /* ===== 2. TIMED IDLE EASTER EGGS ===== */
-    const emojiBtn = document.getElementById("emojiBtn");
-    const copyWrap = document.getElementById("copyWrap");
-    const headline = document.getElementById("headline");
-    const subline = document.getElementById("subline");
-    const sparkBtn = document.getElementById("sparkBtn");
-
-    let currentStep = 0;
-
-    function swapCopy(emoji, title, sub, showBtn = false) {
-      if (lightsOut) return;
-      copyWrap.classList.add("swap");
-      emojiBtn.style.opacity = "0";
-      emojiBtn.style.transform = "scale(0.82)";
-      setTimeout(() => {
-        emojiBtn.textContent = emoji;
-        headline.textContent = title;
-        subline.textContent = sub;
-        copyWrap.classList.remove("swap");
-        emojiBtn.style.opacity = "1";
-        emojiBtn.style.transform = "";
-        if (showBtn) sparkBtn.classList.add("visible");
-      }, 360);
-    }
-
-    const stages = [
-      { delay: 12000, emoji: "👀", title: "ты че еще ждешь?", sub: "я же сказал, тут пока ничего нет" },
-      { delay: 24000, emoji: "🛋️", title: "ладно, раз уж зашел — посиди", sub: "тут хотя бы тихо и тепло" },
-      { delay: 37000, emoji: "🌙", title: "до сих пор тут?", sub: "окей, респект за терпение", btn: true }
-    ];
-
-    stages.forEach((st, idx) => {
-      setTimeout(() => {
-        currentStep = idx + 1;
-        swapCopy(st.emoji, st.title, st.sub, !!st.btn);
-      }, st.delay);
-    });
-
-    /* ===== 3. CLICK EMOJI: BLOW OUT / RELIGHT CANDLE OR SPARK ===== */
-    let savedCopy = null;
-
-    emojiBtn.addEventListener("click", () => {
-      const rect = emojiBtn.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-
-      if (currentStep === 0 || lightsOut) {
-        lightsOut = !lightsOut;
-        document.body.classList.toggle("lights-out", lightsOut);
-        if (lightsOut) {
-          savedCopy = { e: emojiBtn.textContent, h: headline.textContent, s: subline.textContent };
-          copyWrap.classList.add("swap");
-          setTimeout(() => {
-            emojiBtn.textContent = "💨";
-            headline.textContent = "ой, потухла";
-            subline.textContent = "нажми обратно, темно же";
-            copyWrap.classList.remove("swap");
-          }, 260);
-        } else {
-          spawnSparks(cx, cy, 26);
-          copyWrap.classList.add("swap");
-          setTimeout(() => {
-            emojiBtn.textContent = savedCopy ? savedCopy.e : "🕯️";
-            headline.textContent = savedCopy ? savedCopy.h : "тут пока ничего нет";
-            subline.textContent = savedCopy ? savedCopy.s : "заходи позже";
-            copyWrap.classList.remove("swap");
-          }, 260);
-        }
-      } else {
-        spawnSparks(cx, cy, 22);
-      }
-    });
-
-    sparkBtn.addEventListener("click", () => {
-      const rect = sparkBtn.getBoundingClientRect();
-      spawnSparks(rect.left + rect.width / 2, rect.top, 36);
-    });
-  </script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>
