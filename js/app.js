@@ -478,7 +478,7 @@ function renderGallery() {
   addCard.setAttribute('aria-label', 'Собрать новый букет');
   addCard.textContent = '+';
   addCard.addEventListener('click', () => {
-    startFreshCustomBouquet();
+    generateRandomBouquet();
     switchDockTab('builder');
   });
   galleryStrip.appendChild(addCard);
