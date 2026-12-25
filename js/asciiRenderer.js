@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Expressive, high-contrast ASCII ramp: delicate shadow dots -> airy midtones -> luminous glowing blooms
+// Expressive high-contrast ASCII ramp: delicate shadow dots -> crisp strokes -> luminous glowing blooms
 const RAMP_STR = ' .·:-=+*#%@';
 
 function buildGlyphAtlas(chars) {
@@ -70,7 +70,6 @@ const FRAG_SRC = /* glsl */ `
     return pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2));
   }
 
-  // Boost color richness in LINEAR space BEFORE gamma so pastel pinks NEVER wash out to white-grey!
   vec3 vividLinearToSRGB(vec3 lin) {
     float g = dot(lin, vec3(0.2126, 0.7152, 0.0722));
     vec3 satLin = max(mix(vec3(g), lin, 1.95), vec3(0.0));
@@ -92,13 +91,16 @@ const FRAG_SRC = /* glsl */ `
 
     vec3 bg = vec3(0.047, 0.043, 0.051); // #0c0b0d velvet backdrop
 
-    // Empty background -> delicate twinkling stars ('.' and '+')
-    if (c0.a < 0.08) {
+    vec3 col = vividLinearToSRGB(c0.rgb);
+    float rawLum = dot(col, vec3(0.299, 0.587, 0.114));
+
+    // Treat empty sky OR dark recessed gallery wall shadow as crisp velvet + twinkling stars
+    if (c0.a < 0.08 || rawLum < 0.145) {
       float rnd = hash21(cellIdx);
-      if (rnd > 0.9925) {
+      if (rnd > 0.9928) {
         float phase = rnd * 62.8318;
         float speed = 0.7 + fract(rnd * 17.3) * 1.4;
-        float twinkle = 0.22 + 0.48 * (0.5 + 0.5 * sin(uTime * speed + phase));
+        float twinkle = 0.20 + 0.45 * (0.5 + 0.5 * sin(uTime * speed + phase));
         float starIdx = rnd > 0.9968 ? 6.0 : 1.0; // '+' or '.'
         vec2 atlasUv = vec2((starIdx + clamp(cellLocal.x, 0.03, 0.97)) / uCharCount, cellLocal.y);
         float mask = smoothstep(0.16, 0.56, texture2D(uAtlas, atlasUv).r);
@@ -110,13 +112,11 @@ const FRAG_SRC = /* glsl */ `
       return;
     }
 
-    vec3 col = vividLinearToSRGB(c0.rgb);
     vec3 colL = vividLinearToSRGB(cL.rgb);
     vec3 colR = vividLinearToSRGB(cR.rgb);
     vec3 colU = vividLinearToSRGB(cU.rgb);
     vec3 colD = vividLinearToSRGB(cD.rgb);
 
-    // Directional Sobel gradient + unsharp detail for razor-sharp petal spirals & vase volume!
     vec3 gx = colR - colL;
     vec3 gy = colU - colD;
     float sobel = length(gx) + length(gy);
@@ -124,15 +124,13 @@ const FRAG_SRC = /* glsl */ `
     vec3 detail = col - avgN;
     vec3 sharpCol = clamp(col + detail * 1.25, 0.0, 1.0);
 
-    // Separate translucent frosted paper wrap from vivid petals, buds & stems
     float maxC = max(sharpCol.r, max(sharpCol.g, sharpCol.b));
     float minC = min(sharpCol.r, min(sharpCol.g, sharpCol.b));
     float chroma = maxC - minC;
-    float rawLum = dot(sharpCol, vec3(0.299, 0.587, 0.114));
-    float isVeil = smoothstep(0.11, 0.025, chroma) * (1.0 - smoothstep(0.84, 0.95, rawLum)) * smoothstep(0.99, 0.50, c0.a);
+    float lum = dot(sharpCol, vec3(0.299, 0.587, 0.114));
+    float isVeil = smoothstep(0.11, 0.025, chroma) * (1.0 - smoothstep(0.84, 0.95, lum)) * smoothstep(0.99, 0.50, c0.a);
 
-    // Sculptural 3D contrast curve: deep shadows drop cleanly to '·:-', lit petal rims & vase speculars blaze '#%@'!
-    float sculptural = smoothstep(0.08, 0.96, pow(rawLum, 1.42));
+    float sculptural = smoothstep(0.10, 0.96, pow(lum, 1.40));
     float tone = clamp(0.06 + sculptural * 0.88 + sobel * 0.28, 0.06, 0.99);
     tone = mix(tone, tone * 0.34, isVeil);
 
@@ -143,12 +141,10 @@ const FRAG_SRC = /* glsl */ `
     vec2 atlasUv = vec2((gIdx + localX) / uCharCount, localY);
     float glyphMask = smoothstep(0.15, 0.55, texture2D(uAtlas, atlasUv).r);
 
-    // Final vivid OLED glow color (lush rose-pink, warm cream, bright emerald, crisp white)
     float grey = dot(sharpCol, vec3(0.3333));
     vec3 vivid = clamp(mix(vec3(grey), sharpCol, 1.35) * (0.76 + 0.42 * tone), 0.0, 1.0);
     vivid *= mix(1.0, 0.56, isVeil);
 
-    // Soft luminous 15% floral halo behind crisp characters gives sculptural depth on mobile & desktop!
     vec3 cellBg = mix(bg, vivid * 0.16, clamp(c0.a, 0.0, 1.0) * (1.0 - isVeil * 0.75));
     vec3 outCol = mix(cellBg, vivid, glyphMask * clamp(c0.a * 1.35, 0.0, 1.0));
     gl_FragColor = vec4(outCol, 1.0);
@@ -157,7 +153,7 @@ const FRAG_SRC = /* glsl */ `
 
 export class AsciiRenderer {
   constructor() {
-    this.density = 'medium'; // 'coarse' | 'medium' | 'fine'
+    this.density = 'medium';
     this.viewW = 400;
     this.viewH = 500;
     this.cols = 100;
@@ -205,7 +201,6 @@ export class AsciiRenderer {
     this.viewH = Math.max(120, Math.round(viewH));
 
     const isMobile = this.viewW < 540;
-    // Higher crisp resolution on Retina mobile so every rose, ranunculus & vase silhouette reads unmistakably!
     const baseCell =
       this.density === 'coarse'
         ? (isMobile ? 7.6 : 10.2)

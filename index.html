@@ -3,17 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0c0b0d" />
+  <meta name="theme-color" content="#0e0c0f" />
   <title>flora · special for Dariya</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
 
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
       }
     }
   </script>
@@ -22,93 +23,124 @@
 </head>
 <body>
   <div class="app">
-    <!-- TOP BAR -->
+    <!-- FULL-BLEED 3D / ASCII STAGE -->
+    <main class="stage" id="stage">
+      <canvas id="webglCanvas" class="stage-canvas active"></canvas>
+      <div class="flash-overlay" id="flashOverlay"></div>
+    </main>
+
+    <!-- FLOATING TOP BAR -->
     <header class="topbar">
-      <button type="button" class="brand-btn" id="brandBtn" title="flora">
-        <span class="brand-stack">
-          <span class="brand-name">flora <span class="admin-dot" id="adminDot" title="Режим администратора">admin</span></span>
-          <span class="brand-sub">special for Dariya</span>
-        </span>
-      </button>
+      <div class="top-left">
+        <button type="button" class="brand-btn" id="brandBtn" title="flora">
+          <span class="brand-stack">
+            <span class="brand-name">flora <span class="admin-dot" id="adminDot">admin</span></span>
+            <span class="brand-sub">special for Dariya</span>
+          </span>
+        </button>
+
+        <button type="button" class="back-shelf-btn hidden" id="backShelfBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 5.4L8.8 12l6.6 6.6-1.4 1.4-8-8 8-8z"/></svg>
+          <span>Полка</span>
+        </button>
+      </div>
 
       <div class="mode-switch" role="tablist" aria-label="Режим отображения">
-        <button type="button" class="mode-btn active" data-render="ascii">ASCII</button>
-        <button type="button" class="mode-btn" data-render="3d">Soft 3D</button>
+        <button type="button" class="mode-btn active" data-render="3d">3D</button>
+        <button type="button" class="mode-btn" data-render="ascii">ASCII</button>
       </div>
 
       <div class="top-actions">
-        <button type="button" class="icon-pill" id="densityBtn" title="Плотность ASCII">
+        <button type="button" class="icon-pill hidden" id="densityBtn" title="Детализация ASCII">
           <span id="densityLabel">M</span>
         </button>
-        <button type="button" class="instax-btn" id="instaxOpenBtn">
+        <button type="button" class="export-btn" id="instaxOpenBtn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 14a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2.2a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z"/></svg>
           <span>Экспорт</span>
         </button>
       </div>
     </header>
 
-    <!-- 3D / ASCII STAGE -->
-    <section class="stage" id="stage">
-      <canvas id="webglCanvas" class="stage-canvas active"></canvas>
-      <div class="flash-overlay" id="flashOverlay"></div>
-
-      <!-- Subtle floating status / label -->
-      <div class="stage-badge" id="stageBadge">
+    <!-- FOCUS INFO OVERLAY (Visible in Closeup Mode) -->
+    <div class="focus-meta hidden" id="focusMeta">
+      <div class="focus-title-row">
         <strong id="activeTitle">№1</strong>
-        <span id="activeSub"></span>
+        <span class="focus-date" id="activeDate">декабрь 2026</span>
+      </div>
+      <div class="focus-sub" id="activeSub">the first one</div>
+      <p class="focus-note hidden" id="activeNotePreview"></p>
+    </div>
+
+    <!-- SHELF BOTTOM BAR (Visible in Shelf View) -->
+    <nav class="shelf-bar" id="shelfBar" aria-label="Коллекция на полке">
+      <div class="shelf-caption">
+        <span id="shelfCountLabel">коллекция · 2</span>
+        <span class="shelf-hint">нажми на букет</span>
+      </div>
+      <div class="shelf-strip" id="shelfStrip"></div>
+
+      <!-- Hidden Admin Toolbar (visible only in admin mode) -->
+      <div class="admin-bar" id="adminBar">
+        <div class="admin-bar-head">
+          <span>Админ-режим</span>
+          <button type="button" class="mini-text-btn" id="adminExitBtn">Выйти</button>
+        </div>
+        <div class="admin-bar-actions">
+          <button type="button" class="admin-chip" id="adminExportBtn">Экспорт JSON</button>
+          <button type="button" class="admin-chip" id="adminImportBtn">Импорт JSON</button>
+          <button type="button" class="admin-chip danger" id="adminResetBtn">Сброс к №1–№2</button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- CLOSEUP BOTTOM BAR (Visible in Closeup View) -->
+    <div class="closeup-bar hidden" id="closeupBar">
+      <div class="display-segment" id="displaySegment">
+        <button type="button" class="seg-btn active" data-display="vase">В вазе</button>
+        <button type="button" class="seg-btn" data-display="wrap">В обёртке</button>
+        <button type="button" class="seg-btn" data-display="stems">Стебли</button>
       </div>
 
-      <!-- Stage quick controls -->
-      <div class="stage-pills">
-        <button type="button" class="quick-pill active" id="wrapToggleBtn">Обёртка</button>
-        <div class="view-segment" id="viewSegment">
-          <button type="button" class="seg-btn active" data-view="bouquet">Букет</button>
-          <button type="button" class="seg-btn" data-view="both">В вазе</button>
-        </div>
-        <button type="button" class="quick-pill active" id="spinToggleBtn" title="Автовращение">↻</button>
+      <div class="closeup-actions">
+        <button type="button" class="action-pill" data-drawer="vase">Ваза</button>
+        <button type="button" class="action-pill" data-drawer="builder">Состав</button>
+        <button type="button" class="action-pill" data-drawer="memory">Заметка</button>
+        <button type="button" class="action-pill icon-only active" id="spinToggleBtn" title="Вращение">↻</button>
       </div>
-    </section>
+    </div>
 
-    <!-- BOTTOM DOCK -->
-    <aside class="dock" id="dock">
-      <nav class="dock-tabs">
-        <button type="button" class="tab-btn active" data-tab="gallery">Галерея</button>
-        <button type="button" class="tab-btn" data-tab="builder">Собрать</button>
-        <button type="button" class="tab-btn" data-tab="vase">Ваза</button>
-      </nav>
+    <!-- DISMISSIBLE BOTTOM DRAWER (Vase / Bouquet Builder / Memory Note) -->
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+    <aside class="drawer" id="drawer" aria-hidden="true">
+      <div class="drawer-handle"></div>
+      <div class="drawer-head">
+        <span class="drawer-title" id="drawerTitle">Состав</span>
+        <button type="button" class="close-btn" id="drawerCloseBtn" aria-label="Закрыть">×</button>
+      </div>
 
-      <div class="dock-body">
-        <!-- TAB 1: GALLERY -->
-        <div class="tab-panel active" id="panel-gallery">
-          <div class="gallery-strip" id="galleryStrip"></div>
-
-          <!-- Hidden Admin Toolbar (visible only when admin unlocked) -->
-          <div class="admin-bar" id="adminBar">
-            <div class="admin-bar-head">
-              <span>Админ-панель</span>
-              <button type="button" class="mini-text-btn" id="adminExitBtn">Выйти</button>
-            </div>
-            <div class="admin-bar-actions">
-              <button type="button" class="admin-chip" id="adminSaveOfficialBtn">Сохранить текущий как официальный</button>
-              <button type="button" class="admin-chip" id="adminExportBtn">Экспорт JSON</button>
-              <button type="button" class="admin-chip" id="adminImportBtn">Импорт JSON</button>
-              <button type="button" class="admin-chip danger" id="adminResetBtn">Сброс к №1–№2</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB 2: CUSTOM BOUQUET BUILDER -->
-        <div class="tab-panel" id="panel-builder">
+      <div class="drawer-body">
+        <!-- DRAWER PANEL: BUILDER -->
+        <div class="drawer-panel" id="panel-builder">
           <div class="builder-section">
             <div class="sec-head">
-              <span>Цветы</span>
+              <span>Масштаб букета</span>
               <span class="sec-hint" id="flowerTotalHint">10 шт.</span>
             </div>
+            <div class="chip-row" id="sizePresetRow">
+              <button type="button" class="chip" data-size="9">Камерный · 9</button>
+              <button type="button" class="chip" data-size="19">Классика · 19</button>
+              <button type="button" class="chip" data-size="35">Охапка · 35</button>
+              <button type="button" class="chip" data-size="51">Гранд · 51</button>
+            </div>
+          </div>
+
+          <div class="builder-section">
+            <div class="sec-head"><span>Цветы</span></div>
             <div class="flower-grid" id="flowerGrid"></div>
           </div>
 
           <div class="builder-section">
-            <div class="sec-head"><span>Оттенок цветов</span></div>
+            <div class="sec-head"><span>Палитра</span></div>
             <div class="swatch-row" id="paletteRow"></div>
           </div>
 
@@ -127,31 +159,31 @@
               <button type="button" class="btn-secondary" id="shuffleBtn">Перемешать</button>
               <button type="button" class="btn-secondary" id="randomBtn">Рандом</button>
             </div>
-            <button type="button" class="btn-primary" id="saveBouquetBtn">Сохранить как №3</button>
+            <button type="button" class="btn-primary" id="saveBouquetBtn">Поставить на полку как №3</button>
           </div>
         </div>
 
-        <!-- TAB 3: VASE BUILDER -->
-        <div class="tab-panel" id="panel-vase">
+        <!-- DRAWER PANEL: VASE -->
+        <div class="drawer-panel" id="panel-vase">
           <div class="builder-section">
             <div class="sec-head"><span>Форма вазы</span></div>
             <div class="chip-row" id="vasePresetRow"></div>
           </div>
 
           <div class="builder-section" id="vaseSlidersWrap">
-            <div class="sec-head"><span>Подкрутить форму</span></div>
+            <div class="sec-head"><span>Пропорции</span></div>
             <div class="sliders-grid">
               <label class="slider-item">
                 <span>Горлышко</span>
-                <input type="range" id="vaseNeck" min="0" max="100" value="42" />
+                <input type="range" id="vaseNeck" min="0" max="100" value="44" />
               </label>
               <label class="slider-item">
                 <span>Объём</span>
-                <input type="range" id="vaseBelly" min="0" max="100" value="85" />
+                <input type="range" id="vaseBelly" min="0" max="100" value="84" />
               </label>
               <label class="slider-item">
                 <span>Высота</span>
-                <input type="range" id="vaseHeight" min="0" max="100" value="52" />
+                <input type="range" id="vaseHeight" min="0" max="100" value="58" />
               </label>
             </div>
           </div>
@@ -161,11 +193,34 @@
             <div class="swatch-row" id="vaseMatRow"></div>
           </div>
         </div>
+
+        <!-- DRAWER PANEL: MEMORY & PLAQUE -->
+        <div class="drawer-panel" id="panel-memory">
+          <div class="builder-section">
+            <div class="sec-head"><span>Название на полке</span></div>
+            <input type="text" class="text-input" id="memSubtitleInput" maxlength="28" placeholder="например, spring evening" />
+          </div>
+
+          <div class="builder-section">
+            <div class="sec-head"><span>Дата</span></div>
+            <input type="text" class="text-input" id="memDateInput" maxlength="24" placeholder="например, 14 февраля" />
+          </div>
+
+          <div class="builder-section">
+            <div class="sec-head"><span>Воспоминание</span></div>
+            <textarea class="text-area" id="memNoteInput" rows="3" maxlength="220" placeholder="пара слов об этом дне..."></textarea>
+          </div>
+
+          <div class="builder-footer">
+            <button type="button" class="btn-primary" id="saveMemoryBtn">Сохранить на полке</button>
+            <button type="button" class="btn-danger hidden" id="deleteBouquetBtn">Убрать с полки</button>
+          </div>
+        </div>
       </div>
     </aside>
   </div>
 
-  <!-- INSTAX EXPORT MODAL -->
+  <!-- EXPORT POLAROID MODAL -->
   <div class="modal-backdrop" id="instaxModal" aria-hidden="true">
     <div class="modal-card instax-modal-card">
       <div class="modal-head">
@@ -184,7 +239,7 @@
           <button type="button" class="chip" data-frame="noir">Чёрная</button>
         </div>
 
-        <input type="text" class="caption-input" id="instaxCaption" maxlength="36" placeholder="подпись..." />
+        <input type="text" class="text-input" id="instaxCaption" maxlength="36" placeholder="подпись..." />
 
         <label class="date-check">
           <input type="checkbox" id="instaxDateCheck" checked />
@@ -207,7 +262,7 @@
         <button type="button" class="close-btn" id="adminModalClose" aria-label="Закрыть">×</button>
       </div>
       <p class="pin-hint">Введи PIN</p>
-      <input type="password" inputmode="numeric" maxlength="8" class="caption-input" id="adminPinInput" placeholder="••••" />
+      <input type="password" inputmode="numeric" maxlength="8" class="text-input" id="adminPinInput" placeholder="••••" />
       <button type="button" class="btn-primary" id="adminPinSubmit" style="margin-top:10px;width:100%;">Войти</button>
     </div>
   </div>

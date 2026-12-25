@@ -1,13 +1,14 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   COLOR_PALETTES,
   WRAP_STYLES,
   RIBBON_COLORS,
   VASE_PRESETS,
   VASE_MATERIALS,
-  buildVase,
 } from './flowers3d.js';
-import { FLOWER_CATALOG, buildBouquetFromConfig } from './presets.js';
+import { FLOWER_CATALOG } from './presets.js';
+import { buildCollectorShelf, buildBouquetInVaseUnit, buildDustMotes } from './shelf3d.js';
 import { AsciiRenderer } from './asciiRenderer.js';
 import { renderInstaxCanvas, downloadOrShareInstax } from './instax.js';
 import { GalleryStore } from './storage.js';
@@ -16,79 +17,102 @@ import { GalleryStore } from './storage.js';
 const store = new GalleryStore();
 
 const appState = {
-  renderMode: 'ascii', // 'ascii' | '3d'
-  asciiDensity: 'medium', // 'coarse' | 'medium' | 'fine'
-  viewMode: 'bouquet', // 'bouquet' | 'both'
-  showWrap: true,
+  sceneMode: 'shelf',       // 'shelf' | 'closeup'
+  renderMode: '3d',         // '3d' | 'ascii'
+  asciiDensity: 'medium',   // 'coarse' | 'medium' | 'fine'
+  displayMode: 'vase',      // 'vase' | 'wrap' | 'stems' (in closeup mode)
   autoSpin: true,
-  activeGalleryId: 'official-1',
+  activeDrawer: null,       // null | 'builder' | 'vase' | 'memory'
 
-  // Working bouquet config (cloned from active gallery item or customized)
+  // Active bouquet (either existing shelf item or unsaved draft when isDraft = true)
+  activeId: store.getAll()[0]?.id || null,
+  isDraft: false,
   bouquet: structuredClone(store.getAll()[0]),
 
-  // Working vase config
-  vase: {
-    preset: 'none',
-    neck: 0.42,
-    belly: 0.85,
-    height: 0.52,
-    materialId: 'milk_ceramic',
-  },
-
-  // Instax modal config
+  // Export Polaroid config
   instaxFrame: 'white',
   instaxCaption: '',
   instaxDate: true,
 };
 
-/* ================= THREE.JS SCENE SETUP ================= */
+/* ================= THREE.JS STUDIO & GALLERY RENDERER ================= */
 const stageEl = document.getElementById('stage');
 const webglCanvas = document.getElementById('webglCanvas');
 
 const webglRenderer = new THREE.WebGLRenderer({
   canvas: webglCanvas,
   antialias: true,
-  alpha: true,
+  alpha: false,
   powerPreference: 'high-performance',
-  preserveDrawingBuffer: true, // Needed for PNG export capture
+  preserveDrawingBuffer: true,
 });
 webglRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 webglRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-webglRenderer.toneMappingExposure = 1.15;
+webglRenderer.toneMappingExposure = 1.08;
+webglRenderer.shadowMap.enabled = true;
+webglRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0e0c0f');
+scene.fog = new THREE.FogExp2('#0e0c0f', 0.022);
 
-const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
-camera.position.set(0, 2.8, 8.8);
-camera.lookAt(0, 0.05, 0);
+// Procedural Studio IBL (RoomEnvironment -> realistic glass refraction & ceramic glaze reflections!)
+const pmrem = new THREE.PMREMGenerator(webglRenderer);
+pmrem.compileEquirectangularShader();
+const roomEnv = new RoomEnvironment();
+scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+scene.environmentIntensity = 0.55;
+roomEnv.dispose();
+pmrem.dispose();
 
-// Sculptural high-contrast studio lighting (silky petals + crisp 3D depth on blooms & vases!)
-const hemiLight = new THREE.HemisphereLight(0xfffaf6, 0x735262, 0.78);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 80);
+camera.position.set(0, 3.0, 12.5);
+
+// Warm museum-gallery lighting rig with real soft shadows!
+const hemiLight = new THREE.HemisphereLight(0xfff8f2, 0x45353e, 0.72);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xfff7f0, 1.55);
-keyLight.position.set(4.5, 7.5, 5.2);
+const keyLight = new THREE.DirectionalLight(0xfff2e4, 1.55);
+keyLight.position.set(5.5, 9.5, 7.5);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.camera.near = 1;
+keyLight.shadow.camera.far = 30;
+keyLight.shadow.camera.left = -11;
+keyLight.shadow.camera.right = 11;
+keyLight.shadow.camera.top = 9;
+keyLight.shadow.camera.bottom = -5;
+keyLight.shadow.bias = -0.0005;
+keyLight.shadow.radius = 3.5;
 scene.add(keyLight);
 
 const fillLight = new THREE.DirectionalLight(0xffdce9, 0.45);
-fillLight.position.set(-5.2, 2.2, 3.2);
+fillLight.position.set(-6.0, 3.5, 4.5);
 scene.add(fillLight);
 
-const rimLight = new THREE.DirectionalLight(0xfff0e4, 0.98);
-rimLight.position.set(0.4, 5.2, -5.8);
+const rimLight = new THREE.DirectionalLight(0xffebd6, 0.85);
+rimLight.position.set(0.5, 5.5, -6.5);
 scene.add(rimLight);
 
-// Pivot group rotated by drag + auto-spin
-const pivot = new THREE.Group();
-scene.add(pivot);
+// Scene containers
+const shelfRoot = new THREE.Group();
+scene.add(shelfRoot);
 
-let currentArrangement = new THREE.Group();
-pivot.add(currentArrangement);
+const closeupPivot = new THREE.Group();
+closeupPivot.visible = false;
+scene.add(closeupPivot);
+
+const dustMotes = buildDustMotes(65, 20);
+scene.add(dustMotes);
+
+let shelfData = null;
+let closeupUnit = null;
 
 const asciiRenderer = new AsciiRenderer();
 
-/* ================= REBUILD 3D ARRANGEMENT ================= */
+/* ================= SAFE DISPOSAL ================= */
 function disposeObject3D(obj) {
+  if (!obj) return;
   obj.traverse((child) => {
     if (child.isMesh) {
       if (child.geometry && !child.geometry.userData?.shared) {
@@ -104,161 +128,241 @@ function disposeObject3D(obj) {
   });
 }
 
-function rebuildScene({ refitCamera = true } = {}) {
-  pivot.remove(currentArrangement);
-  disposeObject3D(currentArrangement);
-  currentArrangement = new THREE.Group();
+/* ================= BUILD / REBUILD SHELF & CLOSEUP ================= */
+function rebuildShelf() {
+  if (shelfData?.group) {
+    shelfRoot.remove(shelfData.group);
+    disposeObject3D(shelfData.group);
+  }
+  const items = store.getAll();
+  shelfData = buildCollectorShelf(items);
+  shelfRoot.add(shelfData.group);
+  renderShelfStrip();
 
-  // If no vase is selected, never stay stuck on vase-only view
-  if (appState.vase.preset === 'none' && appState.viewMode === 'vase') {
-    appState.viewMode = 'both';
+  // Keep camera pan comfortably inside shelf bounds
+  const minPan = shelfData.minX;
+  const maxPan = shelfData.maxX;
+  shelfTargetPanX = THREE.MathUtils.clamp(shelfTargetPanX, minPan, maxPan);
+}
+
+function rebuildCloseup({ refitCamera = true } = {}) {
+  if (closeupUnit) {
+    closeupPivot.remove(closeupUnit);
+    disposeObject3D(closeupUnit);
   }
 
-  const hasVase = appState.vase.preset !== 'none';
-  const wantBouquet = appState.viewMode === 'both' || appState.viewMode === 'bouquet';
-  const wantVase = hasVase && (appState.viewMode === 'both' || appState.viewMode === 'vase');
+  closeupUnit = buildBouquetInVaseUnit(appState.bouquet, {
+    displayMode: appState.displayMode,
+  });
 
-  let vaseObj = null;
-  if (wantVase) {
-    vaseObj = buildVase({
-      preset: appState.vase.preset,
-      neck: appState.vase.neck,
-      belly: appState.vase.belly,
-      height: appState.vase.height,
-      materialId: appState.vase.materialId,
-    });
-  }
-
-  let bouquetObj = null;
-  if (wantBouquet) {
-    bouquetObj = buildBouquetFromConfig(appState.bouquet, {
-      showWrap: appState.showWrap,
-    });
-  }
-
-  // Position vase & bouquet harmoniously so stems drop inside vase neck!
-  if (bouquetObj && vaseObj && vaseObj.group) {
-    const vaseBaseY = -2.15;
-    vaseObj.group.position.y = vaseBaseY;
-    currentArrangement.add(vaseObj.group);
-
-    const rimY = vaseBaseY + vaseObj.topY;
-    const bouquetY = appState.showWrap ? rimY + 0.85 : rimY + 0.42;
-    bouquetObj.group.position.y = bouquetY;
-    bouquetObj.group.scale.setScalar(0.88);
-    currentArrangement.add(bouquetObj.group);
-  } else if (bouquetObj) {
-    bouquetObj.group.position.y = 0.25;
-    currentArrangement.add(bouquetObj.group);
-  } else if (vaseObj && vaseObj.group) {
-    vaseObj.group.position.y = -vaseObj.totalHeight * 0.45;
-    vaseObj.group.scale.setScalar(1.22);
-    currentArrangement.add(vaseObj.group);
-  }
-
-  // Center & smoothly auto-fit camera distance
-  const box = new THREE.Box3().setFromObject(currentArrangement);
+  // Center vertically & compute smooth framing
+  const box = new THREE.Box3().setFromObject(closeupUnit);
   if (!box.isEmpty()) {
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     if (Number.isFinite(center.y)) {
-      currentArrangement.position.x -= center.x;
-      currentArrangement.position.y -= center.y;
-      currentArrangement.position.z -= center.z;
+      closeupUnit.position.x -= center.x;
+      closeupUnit.position.y -= center.y;
+      closeupUnit.position.z -= center.z;
     }
+
     const vFov = (camera.fov * Math.PI) / 180;
     const hFov = 2 * Math.atan(Math.tan(vFov * 0.5) * Math.max(0.45, camera.aspect));
-    const distV = (Math.max(size.y, 2.4) * 0.5) / Math.tan(vFov * 0.5);
+    const distV = (Math.max(size.y, 2.6) * 0.5) / Math.tan(vFov * 0.5);
     const distH = (Math.max(size.x, 2.2) * 0.5) / Math.tan(hFov * 0.5);
-    const fitDist = Math.max(distV, distH) * 1.32;
+    const fitDist = Math.max(distV, distH) * 1.38;
     if (Number.isFinite(fitDist)) {
-      const clamped = THREE.MathUtils.clamp(fitDist, 6.2, 14.5);
-      if (refitCamera || clamped > zoomDist + 0.55) {
-        zoomDist = clamped;
+      const clamped = THREE.MathUtils.clamp(fitDist, 5.8, 15.5);
+      if (refitCamera || clamped > closeZoom + 0.6) {
+        closeZoom = clamped;
       }
     }
   }
 
-  pivot.add(currentArrangement);
-  syncStageControls();
-  updateStageBadge();
+  closeupPivot.add(closeupUnit);
+  updateFocusMeta();
+  syncDisplayButtons();
 }
 
-function syncStageControls() {
-  const viewSegment = document.getElementById('viewSegment');
-  const activeMode = (appState.viewMode === 'both' && appState.vase.preset !== 'none') ? 'both' : 'bouquet';
-  viewSegment.querySelectorAll('.seg-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.view === activeMode);
-  });
+/* ================= SCENE MODE TRANSITIONS (SHELF <-> CLOSEUP) ================= */
+const brandBtn = document.getElementById('brandBtn');
+const backShelfBtn = document.getElementById('backShelfBtn');
+const focusMeta = document.getElementById('focusMeta');
+const shelfBar = document.getElementById('shelfBar');
+const closeupBar = document.getElementById('closeupBar');
 
-  wrapToggleBtn.classList.remove('hidden');
-  wrapToggleBtn.classList.toggle('active', appState.showWrap && appState.bouquet.wrap !== 'none');
+function computeShelfDistance() {
+  if (!shelfData) return 12.5;
+  const aspect = Math.max(0.42, camera.aspect);
+  const vFov = (camera.fov * Math.PI) / 180;
+  const hFov = 2 * Math.atan(Math.tan(vFov * 0.5) * aspect);
+  // Portrait mobile: comfortably frame 2 full bouquets side-by-side; Desktop: frame all bouquets + '+' pedestal!
+  const visibleSpan = aspect < 0.78
+    ? Math.min(8.2, shelfData.shelfWidth * 0.72)
+    : Math.min(14.8, shelfData.shelfWidth * 0.96);
+  const distH = (visibleSpan * 0.5) / Math.tan(hFov * 0.5);
+  const distV = 3.25 / Math.tan(vFov * 0.5);
+  return THREE.MathUtils.clamp(Math.max(distH, distV), 8.6, 18.5);
 }
 
-function updateStageBadge() {
-  const titleEl = document.getElementById('activeTitle');
-  const subEl = document.getElementById('activeSub');
-  if (appState.viewMode === 'vase' && appState.vase.preset !== 'none') {
-    const vp = VASE_PRESETS[appState.vase.preset];
-    const vm = VASE_MATERIALS[appState.vase.materialId];
-    titleEl.textContent = vp ? vp.name : 'Ваза';
-    subEl.textContent = vm ? vm.name.toLowerCase() : '';
+function enterShelfMode({ focusId = null } = {}) {
+  closeDrawer();
+  appState.sceneMode = 'shelf';
+  appState.isDraft = false;
+
+  shelfRoot.visible = true;
+  closeupPivot.visible = false;
+  dustMotes.visible = true;
+  scene.fog.density = 0.022;
+
+  brandBtn.classList.remove('hidden');
+  backShelfBtn.classList.add('hidden');
+  focusMeta.classList.add('hidden');
+  shelfBar.classList.remove('hidden');
+  closeupBar.classList.add('hidden');
+
+  rebuildShelf();
+
+  if (focusId && shelfData) {
+    const slot = shelfData.slotMeta.find((s) => s.id === focusId);
+    if (slot) shelfTargetPanX = slot.x;
+  } else if (shelfData) {
+    // On desktop center on the whole shelf (including '+' pedestal); on portrait mobile center cleanly across №1 & №2!
+    if (camera.aspect < 0.78) {
+      const bouquetSlots = shelfData.slotMeta.filter((s) => !s.isAddSlot);
+      if (bouquetSlots.length >= 2) {
+        shelfTargetPanX = (bouquetSlots[0].x + bouquetSlots[1].x) * 0.5;
+      } else if (bouquetSlots.length === 1) {
+        shelfTargetPanX = bouquetSlots[0].x;
+      }
+    } else {
+      shelfTargetPanX = 0;
+    }
+  }
+  shelfTargetDist = computeShelfDistance();
+}
+
+function enterCloseupMode(item, { isDraft = false, openDrawerName = null, displayMode = 'vase' } = {}) {
+  appState.sceneMode = 'closeup';
+  appState.isDraft = isDraft;
+  appState.activeId = isDraft ? null : item.id;
+  appState.bouquet = structuredClone(item);
+  appState.displayMode = displayMode;
+  captionEditedManually = false;
+
+  shelfRoot.visible = false;
+  closeupPivot.visible = true;
+  dustMotes.visible = false;
+  scene.fog.density = 0.0;
+
+  brandBtn.classList.add('hidden');
+  backShelfBtn.classList.remove('hidden');
+  focusMeta.classList.remove('hidden');
+  shelfBar.classList.add('hidden');
+  closeupBar.classList.remove('hidden');
+
+  rotY = 0.12;
+  rotX = 0.10;
+  velY = 0;
+  velX = 0;
+
+  syncBuilderUI();
+  syncVaseUI();
+  syncMemoryUI();
+  rebuildCloseup({ refitCamera: true });
+
+  // Jump closeup camera nicely into position from gentle glide
+  camPos.set(0, closeZoom * 0.28, closeZoom * 1.15);
+  camLook.set(0, 0.05, 0);
+
+  if (openDrawerName) {
+    openDrawer(openDrawerName);
   } else {
-    titleEl.textContent = appState.bouquet.number || store.nextNumberLabel();
-    subEl.textContent = appState.bouquet.subtitle || (appState.bouquet.official ? '' : buildAutoSubtitle(appState.bouquet.counts));
+    closeDrawer();
   }
 }
 
-function buildAutoSubtitle(counts) {
-  if (!counts) return 'кастомный букет';
-  const names = FLOWER_CATALOG
-    .filter((f) => (counts[f.id] || 0) > 0)
-    .slice(0, 3)
-    .map((f) => f.name.toLowerCase());
-  return names.join(' · ') || 'кастомный букет';
-}
+backShelfBtn.addEventListener('click', () => {
+  enterShelfMode({ focusId: appState.activeId });
+});
 
-/* ================= INTERACTIVE CAMERA ORBIT (TOUCH + MOUSE) ================= */
-let rotY = 0.0;
-let rotX = 0.08;
+/* ================= CAMERA & INTERACTION STATE ================= */
+const camPos = new THREE.Vector3(0, 2.9, 13.5);
+const camLook = new THREE.Vector3(0, 1.85, 0);
+const desiredPos = new THREE.Vector3();
+const desiredLook = new THREE.Vector3();
+
+// Shelf pan / parallax
+let shelfPanX = 0;
+let shelfTargetPanX = 0;
+let shelfDist = 12.0;
+let shelfTargetDist = 12.0;
+let shelfParallaxX = 0;
+let shelfParallaxY = 0;
+
+// Closeup orbit / zoom
+let rotY = 0.12;
+let rotX = 0.10;
 let velY = 0;
 let velX = 0;
-let zoomDist = 9.0;
+let closeZoom = 9.0;
+
+// Pointer + Raycasting
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const activePointers = new Map();
 let isDragging = false;
+let pointerDownPos = { x: 0, y: 0 };
+let pointerMoved = 0;
 let lastX = 0;
 let lastY = 0;
 let pinchStartDist = 0;
 let pinchStartZoom = 9.0;
-const activePointers = new Map();
 
 stageEl.addEventListener('pointerdown', (e) => {
-  if (e.target.closest('button')) return;
   activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   stageEl.setPointerCapture(e.pointerId);
 
   if (activePointers.size === 1) {
     isDragging = true;
+    pointerDownPos = { x: e.clientX, y: e.clientY };
+    pointerMoved = 0;
     lastX = e.clientX;
     lastY = e.clientY;
     velX = 0;
     velY = 0;
   } else if (activePointers.size === 2) {
     isDragging = false;
+    pointerMoved = 999;
     const pts = Array.from(activePointers.values());
     pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-    pinchStartZoom = zoomDist;
+    pinchStartZoom = appState.sceneMode === 'shelf' ? shelfTargetDist : closeZoom;
   }
 });
 
 stageEl.addEventListener('pointermove', (e) => {
-  if (!activePointers.has(e.pointerId)) return;
+  if (!activePointers.has(e.pointerId)) {
+    // Subtle mouse parallax on desktop shelf hover
+    if (appState.sceneMode === 'shelf' && e.pointerType === 'mouse') {
+      const rect = stageEl.getBoundingClientRect();
+      shelfParallaxX = ((e.clientX - rect.left) / rect.width - 0.5) * 0.7;
+      shelfParallaxY = ((e.clientY - rect.top) / rect.height - 0.5) * 0.35;
+    }
+    return;
+  }
+
   activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
   if (activePointers.size === 2) {
     const pts = Array.from(activePointers.values());
     const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     if (pinchStartDist > 0) {
-      zoomDist = THREE.MathUtils.clamp(pinchStartZoom * (pinchStartDist / dist), 4.2, 22.0);
+      const nextZ = pinchStartZoom * (pinchStartDist / dist);
+      if (appState.sceneMode === 'shelf') {
+        shelfTargetDist = THREE.MathUtils.clamp(nextZ, 6.8, 19.0);
+      } else {
+        closeZoom = THREE.MathUtils.clamp(nextZ, 4.0, 22.0);
+      }
     }
     return;
   }
@@ -268,23 +372,63 @@ stageEl.addEventListener('pointermove', (e) => {
   const dy = e.clientY - lastY;
   lastX = e.clientX;
   lastY = e.clientY;
+  pointerMoved += Math.hypot(dx, dy);
 
-  velY = dx * 0.0095;
-  velX = dy * 0.0065;
-  rotY += velY;
-  rotX = THREE.MathUtils.clamp(rotX + velX, -0.55, 0.95);
+  if (appState.sceneMode === 'shelf') {
+    const panSpeed = shelfDist * 0.00145;
+    const minP = shelfData ? shelfData.minX - 0.8 : -4;
+    const maxP = shelfData ? shelfData.maxX + 0.8 : 4;
+    shelfTargetPanX = THREE.MathUtils.clamp(shelfTargetPanX - dx * panSpeed, minP, maxP);
+  } else {
+    velY = dx * 0.0095;
+    velX = dy * 0.0065;
+    rotY += velY;
+    rotX = THREE.MathUtils.clamp(rotX + velX, -0.52, 0.92);
+  }
 });
 
+function handleStageTap(clientX, clientY) {
+  if (appState.sceneMode !== 'shelf' || !shelfData) return;
+  const rect = stageEl.getBoundingClientRect();
+  pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+
+  const hits = raycaster.intersectObjects(shelfData.hitTargets, false);
+  if (!hits.length) return;
+  const data = hits[0].object.userData;
+  if (data.slotType === 'add') {
+    startNewBouquetFlow();
+  } else if (data.slotType === 'bouquet') {
+    const item = store.getById(data.id);
+    if (item) enterCloseupMode(item, { isDraft: false, displayMode: 'vase' });
+  }
+}
+
 function releasePointer(e) {
+  const wasSingleTap = isDragging && pointerMoved < 10 && activePointers.size === 1;
   activePointers.delete(e.pointerId);
   if (activePointers.size === 0) isDragging = false;
+  if (wasSingleTap) {
+    handleStageTap(e.clientX, e.clientY);
+  }
 }
 stageEl.addEventListener('pointerup', releasePointer);
 stageEl.addEventListener('pointercancel', releasePointer);
 
 stageEl.addEventListener('wheel', (e) => {
   e.preventDefault();
-  zoomDist = THREE.MathUtils.clamp(zoomDist + e.deltaY * 0.005, 4.2, 22.0);
+  if (appState.sceneMode === 'shelf') {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const minP = shelfData ? shelfData.minX - 0.8 : -4;
+      const maxP = shelfData ? shelfData.maxX + 0.8 : 4;
+      shelfTargetPanX = THREE.MathUtils.clamp(shelfTargetPanX + e.deltaX * 0.008, minP, maxP);
+    } else {
+      shelfTargetDist = THREE.MathUtils.clamp(shelfTargetDist + e.deltaY * 0.006, 6.8, 19.0);
+    }
+  } else {
+    closeZoom = THREE.MathUtils.clamp(closeZoom + e.deltaY * 0.005, 4.0, 22.0);
+  }
 }, { passive: false });
 
 /* ================= RESIZE & RENDER LOOP ================= */
@@ -296,6 +440,9 @@ function handleResize() {
   camera.updateProjectionMatrix();
   webglRenderer.setSize(w, h, false);
   asciiRenderer.resize(w, h);
+  if (appState.sceneMode === 'shelf') {
+    shelfTargetDist = computeShelfDistance();
+  }
 }
 window.addEventListener('resize', handleResize);
 new ResizeObserver(handleResize).observe(stageEl);
@@ -307,35 +454,79 @@ function animate() {
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
 
-  if (!isDragging) {
-    rotY += velY;
-    rotX = THREE.MathUtils.clamp(rotX + velX, -0.55, 0.95);
-    velY *= 0.92;
-    velX *= 0.92;
-    if (appState.autoSpin) {
-      rotY += dt * 0.42;
+  if (appState.sceneMode === 'shelf') {
+    shelfPanX = THREE.MathUtils.lerp(shelfPanX, shelfTargetPanX, 0.10);
+    shelfDist = THREE.MathUtils.lerp(shelfDist, shelfTargetDist, 0.10);
+
+    desiredPos.set(
+      shelfPanX + shelfParallaxX,
+      2.65 - shelfParallaxY,
+      shelfDist
+    );
+    desiredLook.set(shelfPanX, 1.72, 0);
+
+    camPos.lerp(desiredPos, 0.12);
+    camLook.lerp(desiredLook, 0.12);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+
+    // Subtle organic breathing of dust motes & gentle shimmer of the '+' pedestal ring
+    const posAttr = dustMotes.geometry.attributes.position;
+    const { phases, basePos } = dustMotes.userData;
+    for (let i = 0; i < phases.length; i++) {
+      const ph = phases[i];
+      posAttr.setXYZ(
+        i,
+        basePos[i * 3] + Math.sin(elapsed * 0.35 + ph) * 0.18,
+        basePos[i * 3 + 1] + Math.cos(elapsed * 0.42 + ph * 1.3) * 0.14,
+        basePos[i * 3 + 2]
+      );
     }
+    posAttr.needsUpdate = true;
+
+    const addSlot = shelfData?.slotMeta?.find((s) => s.isAddSlot);
+    if (addSlot?.ringMesh) {
+      addSlot.ringMesh.rotation.z = elapsed * 0.14;
+      addSlot.ringMesh.material.opacity = 0.72 + Math.sin(elapsed * 1.8) * 0.22;
+    }
+  } else {
+    if (!isDragging) {
+      rotY += velY;
+      rotX = THREE.MathUtils.clamp(rotX + velX, -0.52, 0.92);
+      velY *= 0.92;
+      velX *= 0.92;
+      if (appState.autoSpin) {
+        rotY += dt * 0.36;
+      }
+    }
+
+    closeupPivot.rotation.y = rotY;
+    closeupPivot.rotation.x = rotX;
+    closeupPivot.position.y = Math.sin(elapsed * 1.3) * 0.035;
+
+    // Shift look slightly downward when mobile drawer is open so bouquet stays nicely visible above drawer!
+    const drawerOffsetY = (appState.activeDrawer && window.innerWidth < 860) ? -0.95 : 0.0;
+    const drawerOffsetX = (appState.activeDrawer && window.innerWidth >= 860) ? 1.15 : 0.0;
+
+    desiredPos.set(drawerOffsetX, closeZoom * 0.30, closeZoom);
+    desiredLook.set(drawerOffsetX, drawerOffsetY, 0);
+
+    camPos.lerp(desiredPos, 0.13);
+    camLook.lerp(desiredLook, 0.13);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
   }
-
-  pivot.rotation.y = rotY;
-  pivot.rotation.x = rotX;
-
-  // Subtle floating breath
-  pivot.position.y = Math.sin(elapsed * 1.4) * 0.04;
-
-  camera.position.z = THREE.MathUtils.lerp(camera.position.z, zoomDist, 0.14);
-  camera.position.y = THREE.MathUtils.lerp(camera.position.y, zoomDist * 0.34, 0.14);
-  camera.lookAt(0, 0.05, 0);
 
   if (appState.renderMode === 'ascii') {
     asciiRenderer.render(webglRenderer, scene, camera, elapsed);
   } else {
-    webglRenderer.setClearColor(0x0c0b0d, 0);
+    webglRenderer.setRenderTarget(null);
+    webglRenderer.setClearColor(0x0e0c0f, 1);
     webglRenderer.render(scene, camera);
   }
 }
 
-/* ================= UI RENDERING & BINDINGS ================= */
+/* ================= TOAST & MODE SWITCHERS ================= */
 const toastEl = document.getElementById('toast');
 function showToast(msg) {
   toastEl.textContent = msg;
@@ -344,7 +535,6 @@ function showToast(msg) {
   window.__t = setTimeout(() => toastEl.classList.remove('show'), 2200);
 }
 
-// Top render mode switcher (ASCII / Soft 3D)
 const densityBtn = document.getElementById('densityBtn');
 const densityLabel = document.getElementById('densityLabel');
 document.querySelectorAll('.mode-btn').forEach((btn) => {
@@ -356,7 +546,6 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
   });
 });
 
-// ASCII density cycler
 const DENSITIES = [
   { key: 'coarse', label: 'S', name: 'крупные символы' },
   { key: 'medium', label: 'M', name: 'средняя детализация' },
@@ -372,26 +561,95 @@ densityBtn.addEventListener('click', () => {
   showToast(`ASCII: ${d.name}`);
 });
 
-// Stage quick pills
-const wrapToggleBtn = document.getElementById('wrapToggleBtn');
-let lastActiveWrap = 'vellum';
-wrapToggleBtn.addEventListener('click', () => {
-  if (appState.showWrap && appState.bouquet.wrap !== 'none') {
-    lastActiveWrap = appState.bouquet.wrap;
-    appState.showWrap = false;
-  } else {
-    appState.showWrap = true;
-    if (!appState.bouquet.wrap || appState.bouquet.wrap === 'none') {
-      appState.bouquet.wrap = lastActiveWrap || 'vellum';
-      syncBuilderUI();
-    }
-  }
-  rebuildScene({ refitCamera: false });
-});
+/* ================= SHELF STRIP UI ================= */
+const shelfStrip = document.getElementById('shelfStrip');
+const shelfCountLabel = document.getElementById('shelfCountLabel');
 
-// Prevent double-tap zoom inside dock on iOS Safari
-document.getElementById('dock').addEventListener('dblclick', (e) => {
-  e.preventDefault();
+function renderShelfStrip() {
+  const items = store.getAll();
+  shelfCountLabel.textContent = `коллекция · ${items.length}`;
+  shelfStrip.innerHTML = '';
+
+  items.forEach((item) => {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'shelf-pill';
+    pill.innerHTML = `
+      <span class="shelf-pill-num">${item.number}</span>
+      ${item.subtitle ? `<span class="shelf-pill-sub">${item.subtitle}</span>` : ''}
+      <span class="shelf-pill-del" title="Удалить">×</span>
+    `;
+
+    pill.addEventListener('click', (e) => {
+      if (e.target.classList.contains('shelf-pill-del')) {
+        e.stopPropagation();
+        if (item.official && !confirm(`Точно убрать ${item.number}?`)) return;
+        if (store.deleteBouquet(item.id)) {
+          rebuildShelf();
+          showToast('Убрано с полки');
+        }
+        return;
+      }
+      enterCloseupMode(item, { isDraft: false, displayMode: 'vase' });
+    });
+
+    shelfStrip.appendChild(pill);
+  });
+
+  // "+ Новый" quick-create pill
+  const addPill = document.createElement('button');
+  addPill.type = 'button';
+  addPill.className = 'shelf-pill add-pill';
+  addPill.innerHTML = `<span class="shelf-pill-num">+</span><span class="shelf-pill-sub">Новый букет</span>`;
+  addPill.addEventListener('click', () => startNewBouquetFlow());
+  shelfStrip.appendChild(addPill);
+}
+
+/* ================= CLOSEUP BAR & DRAWER CONTROLLER ================= */
+const drawerEl = document.getElementById('drawer');
+const drawerBackdrop = document.getElementById('drawerBackdrop');
+const drawerTitle = document.getElementById('drawerTitle');
+
+const DRAWER_TITLES = {
+  builder: 'Состав букета',
+  vase: 'Ваза',
+  memory: 'Заметка на полке',
+};
+
+function openDrawer(name) {
+  appState.activeDrawer = name;
+  drawerTitle.textContent = DRAWER_TITLES[name] || '';
+  document.querySelectorAll('.drawer-panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
+  document.querySelectorAll('.action-pill[data-drawer]').forEach((b) => b.classList.toggle('active', b.dataset.drawer === name));
+  drawerEl.classList.add('open');
+  drawerBackdrop.classList.add('open');
+  drawerEl.setAttribute('aria-hidden', 'false');
+
+  if (name === 'vase' && appState.displayMode !== 'vase') {
+    appState.displayMode = 'vase';
+    rebuildCloseup({ refitCamera: true });
+  }
+  if (name === 'memory') syncMemoryUI();
+}
+
+function closeDrawer() {
+  appState.activeDrawer = null;
+  drawerEl.classList.remove('open');
+  drawerBackdrop.classList.remove('open');
+  drawerEl.setAttribute('aria-hidden', 'true');
+  document.querySelectorAll('.action-pill[data-drawer]').forEach((b) => b.classList.remove('active'));
+}
+
+document.getElementById('drawerCloseBtn').addEventListener('click', closeDrawer);
+drawerBackdrop.addEventListener('click', closeDrawer);
+drawerEl.addEventListener('dblclick', (e) => e.preventDefault());
+
+document.querySelectorAll('.action-pill[data-drawer]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const target = btn.dataset.drawer;
+    if (appState.activeDrawer === target) closeDrawer();
+    else openDrawer(target);
+  });
 });
 
 const spinToggleBtn = document.getElementById('spinToggleBtn');
@@ -400,231 +658,115 @@ spinToggleBtn.addEventListener('click', () => {
   spinToggleBtn.classList.toggle('active', appState.autoSpin);
 });
 
-function pickRandomVase() {
+function syncDisplayButtons() {
+  document.querySelectorAll('#displaySegment .seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.display === appState.displayMode);
+  });
+}
+
+document.querySelectorAll('#displaySegment .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    appState.displayMode = btn.dataset.display;
+    rebuildCloseup({ refitCamera: true });
+  });
+});
+
+function updateFocusMeta() {
+  document.getElementById('activeTitle').textContent = appState.bouquet.number || store.nextNumberLabel();
+  document.getElementById('activeDate').textContent = appState.bouquet.dateLabel || '';
+  document.getElementById('activeSub').textContent = appState.bouquet.subtitle || '';
+  const noteEl = document.getElementById('activeNotePreview');
+  const note = (appState.bouquet.note || '').trim();
+  noteEl.textContent = note;
+  noteEl.classList.toggle('hidden', !note);
+}
+
+/* ================= NEW BOUQUET / RANDOM / SCALE PRESETS ================= */
+function pickRandomVaseObj() {
   const presetKeys = Object.keys(VASE_PRESETS).filter((k) => k !== 'none');
   const matKeys = Object.keys(VASE_MATERIALS);
   const key = presetKeys[Math.floor(Math.random() * presetKeys.length)];
   const vp = VASE_PRESETS[key];
-  appState.vase.preset = key;
-  appState.vase.neck = vp.neck;
-  appState.vase.belly = vp.belly;
-  appState.vase.height = vp.height;
-  appState.vase.materialId = matKeys[Math.floor(Math.random() * matKeys.length)];
-  syncVaseUI();
-}
-
-document.querySelectorAll('#viewSegment .seg-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const mode = btn.dataset.view;
-    if (mode === 'both') {
-      pickRandomVase();
-      appState.viewMode = 'both';
-      switchDockTab('vase');
-    } else {
-      appState.viewMode = 'bouquet';
-    }
-    rebuildScene();
-  });
-});
-
-// Dock tabs
-document.querySelectorAll('.tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById(`panel-${btn.dataset.tab}`).classList.add('active');
-  });
-});
-
-/* ---- TAB 1: GALLERY ---- */
-const galleryStrip = document.getElementById('galleryStrip');
-const saveBouquetBtn = document.getElementById('saveBouquetBtn');
-
-function renderGallery() {
-  const items = store.getAll();
-  galleryStrip.innerHTML = '';
-  saveBouquetBtn.textContent = `Сохранить как ${store.nextNumberLabel()}`;
-
-  items.forEach((item) => {
-    const card = document.createElement('div');
-    card.className = 'gal-card' + (item.id === appState.activeGalleryId ? ' active' : '');
-    const subText = item.subtitle || (item.official ? '' : buildAutoSubtitle(item.counts));
-    card.innerHTML = `
-      <div class="gal-num">
-        <span>${item.number}</span>
-      </div>
-      ${subText ? `<div class="gal-sub">${subText}</div>` : ''}
-      <div class="gal-admin-btns">
-        <button type="button" class="gal-mini-act ren">имя</button>
-        <button type="button" class="gal-mini-act del">удалить</button>
-      </div>
-    `;
-
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.gal-mini-act')) return;
-      appState.activeGalleryId = item.id;
-      appState.bouquet = structuredClone(item);
-      if (item.vase) {
-        appState.vase = { ...appState.vase, ...item.vase };
-        syncVaseUI();
-      }
-      if (appState.viewMode === 'vase') {
-        appState.viewMode = 'both';
-        document.querySelectorAll('#viewSegment .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'both'));
-      }
-      syncBuilderUI();
-      renderGallery();
-      rebuildScene();
-    });
-
-    card.querySelector('.ren').addEventListener('click', (e) => {
-      e.stopPropagation();
-      const next = prompt('Новое название / номер:', item.number);
-      if (next && store.renameBouquet(item.id, next)) {
-        if (appState.activeGalleryId === item.id) appState.bouquet.number = next.trim();
-        renderGallery();
-        updateStageBadge();
-        showToast('Переименовано');
-      }
-    });
-
-    card.querySelector('.del').addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (item.official && !confirm(`Точно удалить официальный букет ${item.number}?`)) return;
-      if (store.deleteBouquet(item.id)) {
-        const all = store.getAll();
-        if (appState.activeGalleryId === item.id && all.length) {
-          appState.activeGalleryId = all[0].id;
-          appState.bouquet = structuredClone(all[0]);
-          syncBuilderUI();
-          rebuildScene();
-        }
-        renderGallery();
-        showToast('Удалено');
-      }
-    });
-
-    galleryStrip.appendChild(card);
-  });
-
-  // "+" quick-create card right next to №1, №2...
-  const addCard = document.createElement('button');
-  addCard.type = 'button';
-  addCard.className = 'gal-card gal-add-card';
-  addCard.title = 'Собрать новый букет';
-  addCard.setAttribute('aria-label', 'Собрать новый букет');
-  addCard.textContent = '+';
-  addCard.addEventListener('click', () => {
-    generateRandomBouquet();
-    switchDockTab('builder');
-  });
-  galleryStrip.appendChild(addCard);
-}
-
-function switchDockTab(tabKey) {
-  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabKey));
-  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${tabKey}`));
-}
-
-function startFreshCustomBouquet() {
-  appState.activeGalleryId = null;
-  appState.bouquet = {
-    id: null,
-    number: store.nextNumberLabel() + ' (черновик)',
-    official: false,
-    presetType: null,
-    subtitle: '',
-    wrap: 'vellum',
-    ribbon: '#ecc0ce',
-    palette: 'blush',
-    seed: Math.floor(Math.random() * 99999),
-    counts: { ranunculus: 4, peony: 2, matthiola: 2 },
+  return {
+    preset: key,
+    neck: vp.neck,
+    belly: vp.belly,
+    height: vp.height,
+    materialId: matKeys[Math.floor(Math.random() * matKeys.length)],
   };
-  appState.bouquet.subtitle = buildAutoSubtitle(appState.bouquet.counts);
-  appState.showWrap = true;
-  wrapToggleBtn.classList.add('active');
-  if (appState.viewMode === 'vase') {
-    appState.viewMode = 'both';
-    document.querySelectorAll('#viewSegment .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'both'));
-  }
-  renderGallery();
-  syncBuilderUI();
-  rebuildScene();
 }
 
-function generateRandomBouquet() {
+function makeRandomBouquetConfig() {
   const mainPool = ['peony_rose', 'ranunculus', 'peony', 'tulip', 'daisy', 'hydrangea'];
   const accentPool = ['matthiola', 'eucalyptus'];
   const palettes = [...Object.keys(COLOR_PALETTES), 'mix'];
-  const wraps = Object.keys(WRAP_STYLES);
+  const wraps = Object.keys(WRAP_STYLES).filter((w) => w !== 'none');
 
-  // Shuffle main pool and pick 2-3 harmonious flower varieties
   const shuffled = [...mainPool].sort(() => Math.random() - 0.5);
-  const pickCount = 2 + Math.floor(Math.random() * 2); // 2 or 3
+  const pickCount = 2 + Math.floor(Math.random() * 2);
   const counts = {};
 
   for (let i = 0; i < pickCount; i++) {
     const fl = shuffled[i];
-    const qty = fl === 'hydrangea' ? (2 + Math.floor(Math.random() * 3)) : (3 + Math.floor(Math.random() * 5));
-    counts[fl] = qty;
+    counts[fl] = fl === 'hydrangea' ? (2 + Math.floor(Math.random() * 3)) : (4 + Math.floor(Math.random() * 6));
   }
-
-  // 75% chance to add delicate Matthiola or Eucalyptus accent
-  if (Math.random() < 0.78) {
+  if (Math.random() < 0.8) {
     const acc = accentPool[Math.floor(Math.random() * accentPool.length)];
-    counts[acc] = 2 + Math.floor(Math.random() * 3);
+    counts[acc] = 2 + Math.floor(Math.random() * 4);
   }
 
   const pal = palettes[Math.floor(Math.random() * palettes.length)];
   const wrap = wraps[Math.floor(Math.random() * wraps.length)];
   const ribbonObj = RIBBON_COLORS[Math.floor(Math.random() * RIBBON_COLORS.length)];
+  const today = new Date();
+  const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
-  appState.activeGalleryId = null;
-  appState.bouquet = {
+  return {
     id: null,
     number: store.nextNumberLabel(),
     official: false,
     presetType: null,
     subtitle: buildAutoSubtitle(counts),
+    dateLabel: `${today.getDate()} ${months[today.getMonth()]}`,
+    note: '',
     wrap,
     ribbon: ribbonObj.hex,
     palette: pal,
     seed: Math.floor(Math.random() * 99999),
     counts,
+    vase: pickRandomVaseObj(),
   };
-  appState.showWrap = wrap !== 'none';
-  wrapToggleBtn.classList.toggle('active', appState.showWrap);
-  if (appState.viewMode === 'vase') {
-    appState.viewMode = 'both';
-    document.querySelectorAll('#viewSegment .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'both'));
-  }
-  renderGallery();
-  syncBuilderUI();
-  rebuildScene();
 }
 
-/* ---- TAB 2: CUSTOM BOUQUET BUILDER ---- */
+function startNewBouquetFlow() {
+  const cfg = makeRandomBouquetConfig();
+  enterCloseupMode(cfg, { isDraft: true, openDrawerName: 'builder', displayMode: 'vase' });
+}
+
+function buildAutoSubtitle(counts) {
+  if (!counts) return '';
+  const names = FLOWER_CATALOG
+    .filter((f) => (counts[f.id] || 0) > 0)
+    .slice(0, 2)
+    .map((f) => f.name.toLowerCase());
+  return names.join(' · ');
+}
+
+/* ================= DRAWER 1: BOUQUET BUILDER ================= */
 const flowerGrid = document.getElementById('flowerGrid');
 const flowerTotalHint = document.getElementById('flowerTotalHint');
 const paletteRow = document.getElementById('paletteRow');
 const wrapRow = document.getElementById('wrapRow');
 const ribbonRow = document.getElementById('ribbonRow');
+const saveBouquetBtn = document.getElementById('saveBouquetBtn');
 
-function ensureCustomMode() {
-  // Detach from official handcrafted preset layout as soon as user edits flowers/palette
-  if (appState.bouquet.presetType || appState.bouquet.official) {
+function detachFromOfficialIfNeeded() {
+  if (appState.bouquet.presetType) {
     appState.bouquet.presetType = null;
-    appState.bouquet.official = false;
-    appState.bouquet.number = store.nextNumberLabel();
-    appState.bouquet.subtitle = buildAutoSubtitle(appState.bouquet.counts);
-    appState.activeGalleryId = null;
-    renderGallery();
   }
 }
 
 let flowerRowsInitialized = false;
-
 function initFlowerRows() {
   if (flowerRowsInitialized) return;
   flowerRowsInitialized = true;
@@ -635,7 +777,10 @@ function initFlowerRows() {
     row.className = 'fl-row';
     row.dataset.flowerId = fl.id;
     row.innerHTML = `
-      <span class="fl-name">${fl.icon} ${fl.name}</span>
+      <span class="fl-label">
+        <span class="fl-dot" style="background:${fl.dot}"></span>
+        <span class="fl-name">${fl.name}</span>
+      </span>
       <span class="fl-stepper">
         <button type="button" class="step-btn" data-d="-1">−</button>
         <span class="step-val">0</span>
@@ -645,17 +790,47 @@ function initFlowerRows() {
     row.querySelectorAll('.step-btn').forEach((sb) => {
       sb.addEventListener('click', (e) => {
         e.preventDefault();
-        ensureCustomMode();
-        const next = Math.max(0, Math.min(20, (appState.bouquet.counts[fl.id] || 0) + Number(sb.dataset.d)));
+        detachFromOfficialIfNeeded();
+        if (!appState.bouquet.counts) appState.bouquet.counts = {};
+        const cur = appState.bouquet.counts[fl.id] || 0;
+        const next = Math.max(0, Math.min(45, cur + Number(sb.dataset.d)));
         appState.bouquet.counts[fl.id] = next;
-        appState.bouquet.subtitle = buildAutoSubtitle(appState.bouquet.counts);
+        if (appState.isDraft) appState.bouquet.subtitle = buildAutoSubtitle(appState.bouquet.counts);
         syncBuilderUI();
-        rebuildScene({ refitCamera: false });
+        rebuildCloseup({ refitCamera: false });
       });
     });
     flowerGrid.appendChild(row);
   });
 }
+
+// Size quick-presets (9 / 19 / 35 / 51 stems!)
+document.querySelectorAll('#sizePresetRow .chip').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const targetTotal = Number(btn.dataset.size) || 19;
+    detachFromOfficialIfNeeded();
+    const counts = { ...(appState.bouquet.counts || {}) };
+    const activeKeys = FLOWER_CATALOG.map((f) => f.id).filter((id) => (counts[id] || 0) > 0);
+    const keys = activeKeys.length ? activeKeys : ['peony_rose', 'ranunculus', 'matthiola'];
+
+    const currentSum = keys.reduce((s, k) => s + (counts[k] || 1), 0);
+    const nextCounts = {};
+    let assigned = 0;
+    keys.forEach((k, idx) => {
+      const base = counts[k] || 1;
+      const val = idx === keys.length - 1
+        ? Math.max(1, targetTotal - assigned)
+        : Math.max(1, Math.round((base / currentSum) * targetTotal));
+      nextCounts[k] = Math.min(45, val);
+      assigned += nextCounts[k];
+    });
+
+    appState.bouquet.counts = nextCounts;
+    if (appState.isDraft) appState.bouquet.subtitle = buildAutoSubtitle(nextCounts);
+    syncBuilderUI();
+    rebuildCloseup({ refitCamera: true });
+  });
+});
 
 function syncBuilderUI() {
   initFlowerRows();
@@ -674,6 +849,14 @@ function syncBuilderUI() {
   });
   flowerTotalHint.textContent = `${total} шт.`;
 
+  document.querySelectorAll('#sizePresetRow .chip').forEach((c) => {
+    c.classList.toggle('active', Math.abs(Number(c.dataset.size) - total) <= 2);
+  });
+
+  saveBouquetBtn.textContent = appState.isDraft
+    ? `Поставить на полку как ${store.nextNumberLabel()}`
+    : `Сохранить изменения (${appState.bouquet.number})`;
+
   // Palettes
   paletteRow.innerHTML = '';
   const allPals = [...Object.entries(COLOR_PALETTES), ['mix', { name: 'Микс', main: 'linear-gradient(135deg,#f6c7d0,#f7de8a,#cbb8ea)' }]];
@@ -683,10 +866,10 @@ function syncBuilderUI() {
     btn.className = 'swatch' + (appState.bouquet.palette === key ? ' active' : '');
     btn.innerHTML = `<span class="swatch-dot" style="background:${pal.main}"></span><span>${pal.name}</span>`;
     btn.addEventListener('click', () => {
-      ensureCustomMode();
+      detachFromOfficialIfNeeded();
       appState.bouquet.palette = key;
       syncBuilderUI();
-      rebuildScene();
+      rebuildCloseup({ refitCamera: false });
     });
     paletteRow.appendChild(btn);
   });
@@ -700,10 +883,9 @@ function syncBuilderUI() {
     btn.textContent = w.name;
     btn.addEventListener('click', () => {
       appState.bouquet.wrap = key;
-      appState.showWrap = key !== 'none';
-      wrapToggleBtn.classList.toggle('active', appState.showWrap);
+      if (key !== 'none') appState.displayMode = 'wrap';
       syncBuilderUI();
-      rebuildScene();
+      rebuildCloseup({ refitCamera: true });
     });
     wrapRow.appendChild(btn);
   });
@@ -717,84 +899,115 @@ function syncBuilderUI() {
     btn.innerHTML = `<span class="swatch-dot" style="background:${rb.hex}"></span><span>${rb.name}</span>`;
     btn.addEventListener('click', () => {
       appState.bouquet.ribbon = rb.hex;
+      appState.displayMode = 'wrap';
       syncBuilderUI();
-      rebuildScene();
+      rebuildCloseup({ refitCamera: false });
     });
     ribbonRow.appendChild(btn);
   });
 }
 
 document.getElementById('shuffleBtn').addEventListener('click', () => {
-  ensureCustomMode();
+  detachFromOfficialIfNeeded();
   appState.bouquet.seed = Math.floor(Math.random() * 99999);
-  rebuildScene();
+  rebuildCloseup({ refitCamera: false });
 });
 
 document.getElementById('randomBtn').addEventListener('click', () => {
-  generateRandomBouquet();
+  const rnd = makeRandomBouquetConfig();
+  if (!appState.isDraft) {
+    // Keep identity if editing existing bouquet, replace flowers/palette/wrap
+    rnd.id = appState.bouquet.id;
+    rnd.number = appState.bouquet.number;
+    rnd.subtitle = appState.bouquet.subtitle;
+    rnd.dateLabel = appState.bouquet.dateLabel;
+    rnd.note = appState.bouquet.note;
+    rnd.vase = appState.bouquet.vase;
+  }
+  appState.bouquet = rnd;
+  syncBuilderUI();
+  syncVaseUI();
+  rebuildCloseup({ refitCamera: true });
 });
 
 saveBouquetBtn.addEventListener('click', () => {
-  const cfg = structuredClone(appState.bouquet);
-  cfg.subtitle = buildAutoSubtitle(cfg.counts);
-  cfg.vase = { ...appState.vase };
-  const saved = store.addBouquet(cfg, { official: false });
-  appState.activeGalleryId = saved.id;
-  appState.bouquet = structuredClone(saved);
-  renderGallery();
-  updateStageBadge();
-  showToast(`Сохранено в галерею как ${saved.number}`);
+  if (appState.isDraft) {
+    const saved = store.addBouquet(appState.bouquet, { official: false });
+    appState.activeId = saved.id;
+    appState.isDraft = false;
+    appState.bouquet = structuredClone(saved);
+    showToast(`${saved.number} поставлен на полку`);
+    enterShelfMode({ focusId: saved.id });
+  } else if (appState.activeId) {
+    store.updateBouquet(appState.activeId, {
+      presetType: appState.bouquet.presetType,
+      counts: appState.bouquet.counts,
+      palette: appState.bouquet.palette,
+      wrap: appState.bouquet.wrap,
+      ribbon: appState.bouquet.ribbon,
+      seed: appState.bouquet.seed,
+      vase: appState.bouquet.vase,
+    });
+    closeDrawer();
+    showToast('Сохранено на полке');
+  }
 });
 
-/* ---- TAB 3: VASE BUILDER ---- */
+/* ================= DRAWER 2: VASE CUSTOMIZER ================= */
 const vasePresetRow = document.getElementById('vasePresetRow');
 const vaseMatRow = document.getElementById('vaseMatRow');
-const vaseSlidersWrap = document.getElementById('vaseSlidersWrap');
 const slNeck = document.getElementById('vaseNeck');
 const slBelly = document.getElementById('vaseBelly');
 const slHeight = document.getElementById('vaseHeight');
 
+function persistVaseIfExisting() {
+  if (!appState.isDraft && appState.activeId) {
+    store.updateBouquet(appState.activeId, { vase: appState.bouquet.vase });
+  }
+}
+
 function syncVaseUI() {
+  if (!appState.bouquet.vase || appState.bouquet.vase.preset === 'none') {
+    appState.bouquet.vase = { preset: 'ceramic_round', neck: 0.44, belly: 0.84, height: 0.56, materialId: 'milk_ceramic' };
+  }
+  const v = appState.bouquet.vase;
+
   vasePresetRow.innerHTML = '';
   Object.entries(VASE_PRESETS).forEach(([key, vp]) => {
+    if (key === 'none') return;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'chip' + (appState.vase.preset === key ? ' active' : '');
+    btn.className = 'chip' + (v.preset === key ? ' active' : '');
     btn.textContent = vp.name;
     btn.addEventListener('click', () => {
-      appState.vase.preset = key;
-      if (key !== 'none') {
-        appState.vase.neck = vp.neck;
-        appState.vase.belly = vp.belly;
-        appState.vase.height = vp.height;
-        appState.viewMode = 'both';
-      } else {
-        appState.viewMode = 'bouquet';
-      }
+      v.preset = key;
+      v.neck = vp.neck;
+      v.belly = vp.belly;
+      v.height = vp.height;
+      appState.displayMode = 'vase';
+      persistVaseIfExisting();
       syncVaseUI();
-      rebuildScene();
+      rebuildCloseup({ refitCamera: false });
     });
     vasePresetRow.appendChild(btn);
   });
 
-  vaseSlidersWrap.style.opacity = appState.vase.preset === 'none' ? '0.35' : '1';
-  vaseSlidersWrap.style.pointerEvents = appState.vase.preset === 'none' ? 'none' : 'auto';
-  slNeck.value = Math.round(appState.vase.neck * 100);
-  slBelly.value = Math.round(appState.vase.belly * 100);
-  slHeight.value = Math.round(appState.vase.height * 100);
+  slNeck.value = Math.round(v.neck * 100);
+  slBelly.value = Math.round(v.belly * 100);
+  slHeight.value = Math.round(v.height * 100);
 
   vaseMatRow.innerHTML = '';
   Object.entries(VASE_MATERIALS).forEach(([key, vm]) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'swatch' + (appState.vase.materialId === key ? ' active' : '');
+    btn.className = 'swatch' + (v.materialId === key ? ' active' : '');
     btn.innerHTML = `<span class="swatch-dot" style="background:${vm.color}"></span><span>${vm.name}</span>`;
     btn.addEventListener('click', () => {
-      appState.vase.materialId = key;
-      if (appState.vase.preset === 'none') appState.vase.preset = 'ceramic_round';
-      appState.viewMode = 'both';
+      v.materialId = key;
+      appState.displayMode = 'vase';
+      persistVaseIfExisting();
       syncVaseUI();
-      rebuildScene();
+      rebuildCloseup({ refitCamera: false });
     });
     vaseMatRow.appendChild(btn);
   });
@@ -806,30 +1019,88 @@ function syncVaseUI() {
   [slHeight, 'height'],
 ].forEach(([el, prop]) => {
   el.addEventListener('input', () => {
-    appState.vase[prop] = Number(el.value) / 100;
-    rebuildScene();
+    if (!appState.bouquet.vase) return;
+    appState.bouquet.vase[prop] = Number(el.value) / 100;
+    appState.displayMode = 'vase';
+    persistVaseIfExisting();
+    rebuildCloseup({ refitCamera: false });
   });
 });
 
-/* ================= INSTAX MODAL ================= */
+/* ================= DRAWER 3: MEMORY NOTE & PLAQUE ================= */
+const memSubtitleInput = document.getElementById('memSubtitleInput');
+const memDateInput = document.getElementById('memDateInput');
+const memNoteInput = document.getElementById('memNoteInput');
+const deleteBouquetBtn = document.getElementById('deleteBouquetBtn');
+
+function syncMemoryUI() {
+  memSubtitleInput.value = appState.bouquet.subtitle || '';
+  memDateInput.value = appState.bouquet.dateLabel || '';
+  memNoteInput.value = appState.bouquet.note || '';
+  const canDelete = !appState.isDraft && (!appState.bouquet.official || store.isAdmin);
+  deleteBouquetBtn.classList.toggle('hidden', !canDelete);
+}
+
+document.getElementById('saveMemoryBtn').addEventListener('click', () => {
+  appState.bouquet.subtitle = memSubtitleInput.value.trim();
+  appState.bouquet.dateLabel = memDateInput.value.trim();
+  appState.bouquet.note = memNoteInput.value.trim();
+
+  if (appState.isDraft) {
+    const saved = store.addBouquet(appState.bouquet, { official: false });
+    appState.activeId = saved.id;
+    appState.isDraft = false;
+    appState.bouquet = structuredClone(saved);
+    showToast(`${saved.number} добавлен на полку`);
+  } else if (appState.activeId) {
+    store.updateBouquet(appState.activeId, {
+      subtitle: appState.bouquet.subtitle,
+      dateLabel: appState.bouquet.dateLabel,
+      note: appState.bouquet.note,
+    });
+    showToast('Заметка сохранена');
+  }
+  updateFocusMeta();
+  closeDrawer();
+});
+
+deleteBouquetBtn.addEventListener('click', () => {
+  if (!appState.activeId) return;
+  if (appState.bouquet.official && !confirm(`Точно убрать ${appState.bouquet.number}?`)) return;
+  if (store.deleteBouquet(appState.activeId)) {
+    showToast('Убрано с полки');
+    enterShelfMode();
+  }
+});
+
+/* ================= EXPORT POLAROID MODAL ================= */
 const instaxModal = document.getElementById('instaxModal');
 const instaxPreviewImg = document.getElementById('instaxPreviewImg');
 const instaxCaption = document.getElementById('instaxCaption');
 const instaxDateCheck = document.getElementById('instaxDateCheck');
 const flashOverlay = document.getElementById('flashOverlay');
 let lastInstaxCanvas = null;
+let captionEditedManually = false;
+
+function defaultExportCaption() {
+  if (appState.sceneMode === 'shelf') {
+    return 'flora · for Dariya';
+  }
+  const num = appState.bouquet.number || '';
+  const sub = appState.bouquet.subtitle || '';
+  return sub ? `${num} · ${sub}` : num;
+}
 
 function refreshInstaxPreview() {
-  // Ensure latest frame is drawn to active canvas before capturing
   if (appState.renderMode === '3d') {
+    webglRenderer.setRenderTarget(null);
     webglRenderer.render(scene, camera);
   } else {
     asciiRenderer.render(webglRenderer, scene, camera, clock.elapsedTime);
   }
 
-  const src = webglCanvas;
   lastInstaxCanvas = renderInstaxCanvas({
-    sourceCanvas: src,
+    sourceCanvas: webglCanvas,
     frameId: appState.instaxFrame,
     caption: appState.instaxCaption,
     showDate: appState.instaxDate,
@@ -838,24 +1109,9 @@ function refreshInstaxPreview() {
   instaxPreviewImg.src = lastInstaxCanvas.toDataURL('image/png');
 }
 
-let captionEditedManually = false;
-
-function defaultExportCaption() {
-  if (appState.viewMode === 'vase' && appState.vase.preset !== 'none') {
-    const vp = VASE_PRESETS[appState.vase.preset];
-    return vp ? vp.name.toLowerCase() : 'ваза';
-  }
-  const num = appState.bouquet.number || '';
-  const sub = appState.bouquet.official ? appState.bouquet.subtitle : '';
-  return sub ? `${num} · ${sub}` : num;
-}
-
 document.getElementById('instaxOpenBtn').addEventListener('click', () => {
-  // Camera shutter flash effect
   flashOverlay.classList.add('flash');
-  requestAnimationFrame(() => {
-    setTimeout(() => flashOverlay.classList.remove('flash'), 60);
-  });
+  requestAnimationFrame(() => setTimeout(() => flashOverlay.classList.remove('flash'), 60));
 
   if (!captionEditedManually) {
     instaxCaption.value = defaultExportCaption();
@@ -903,7 +1159,6 @@ document.getElementById('instaxShareBtn').addEventListener('click', async () => 
 });
 
 /* ================= HIDDEN ADMIN MODE ================= */
-const brandBtn = document.getElementById('brandBtn');
 const adminDot = document.getElementById('adminDot');
 const adminModal = document.getElementById('adminModal');
 const adminPinInput = document.getElementById('adminPinInput');
@@ -913,25 +1168,29 @@ function syncAdminUI() {
   adminDot.classList.toggle('on', store.isAdmin);
 }
 
-let brandTaps = 0;
-let brandTapTimer = null;
+let tapCount = 0;
+let tapTimer = null;
 brandBtn.addEventListener('click', () => {
-  if (store.isAdmin) {
-    showToast('Режим админа уже активен');
-    return;
-  }
-  brandTaps++;
-  clearTimeout(brandTapTimer);
-  brandTapTimer = setTimeout(() => { brandTaps = 0; }, 1400);
-  if (brandTaps >= 5) {
-    brandTaps = 0;
-    adminPinInput.value = '';
-    adminModal.classList.add('open');
-    setTimeout(() => adminPinInput.focus(), 100);
+  tapCount += 1;
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(() => { tapCount = 0; }, 1400);
+  if (tapCount >= 5) {
+    tapCount = 0;
+    if (store.isAdmin) {
+      showToast('Админ-режим активен');
+    } else {
+      adminPinInput.value = '';
+      adminModal.classList.add('open');
+      setTimeout(() => adminPinInput.focus(), 100);
+    }
   }
 });
 
 document.getElementById('adminModalClose').addEventListener('click', () => adminModal.classList.remove('open'));
+adminModal.addEventListener('click', (e) => {
+  if (e.target === adminModal) adminModal.classList.remove('open');
+});
+
 document.getElementById('adminPinSubmit').addEventListener('click', () => {
   if (store.verifyPin(adminPinInput.value)) {
     adminModal.classList.remove('open');
@@ -948,86 +1207,77 @@ document.getElementById('adminExitBtn').addEventListener('click', () => {
   showToast('Вышли из админки');
 });
 
-document.getElementById('adminSaveOfficialBtn').addEventListener('click', () => {
-  const cfg = structuredClone(appState.bouquet);
-  cfg.subtitle = buildAutoSubtitle(cfg.counts);
-  const saved = store.addBouquet(cfg, { official: true });
-  appState.activeGalleryId = saved.id;
-  appState.bouquet = structuredClone(saved);
-  renderGallery();
-  updateStageBadge();
-  showToast(`Добавлен официальный ${saved.number}`);
-});
-
 document.getElementById('adminExportBtn').addEventListener('click', async () => {
   const json = store.exportJSON();
   try {
     await navigator.clipboard.writeText(json);
-    showToast('JSON галереи скопирован в буфер');
+    showToast('JSON коллекции скопирован');
   } catch {
-    prompt('Скопируй JSON галереи:', json);
+    prompt('Скопируй JSON коллекции:', json);
   }
 });
 
 document.getElementById('adminImportBtn').addEventListener('click', () => {
-  const raw = prompt('Вставь JSON галереи:');
+  const raw = prompt('Вставь JSON коллекции:');
   if (!raw) return;
   try {
     store.importJSON(raw);
-    appState.activeGalleryId = store.getAll()[0].id;
-    appState.bouquet = structuredClone(store.getAll()[0]);
-    renderGallery();
-    syncBuilderUI();
-    rebuildScene();
-    showToast('Галерея обновлена');
+    rebuildShelf();
+    showToast('Коллекция обновлена');
   } catch {
     showToast('Ошибка формата JSON');
   }
 });
 
 document.getElementById('adminResetBtn').addEventListener('click', () => {
-  if (!confirm('Сбросить галерею к исходным №1 и №2?')) return;
+  if (!confirm('Сбросить полку к исходным №1 и №2?')) return;
   store.resetToOfficial();
-  appState.activeGalleryId = store.getAll()[0].id;
-  appState.bouquet = structuredClone(store.getAll()[0]);
-  renderGallery();
-  syncBuilderUI();
-  rebuildScene();
+  enterShelfMode();
   showToast('Сброшено к №1 и №2');
 });
 
 /* ================= BOOT ================= */
+syncAdminUI();
+handleResize();
+
 const bootParams = new URLSearchParams(window.location.search);
-if (bootParams.get('b') === '2' && store.getAll()[1]) {
-  appState.activeGalleryId = store.getAll()[1].id;
-  appState.bouquet = structuredClone(store.getAll()[1]);
-}
-if (bootParams.get('mode') === '3d') {
-  appState.renderMode = '3d';
-  document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.render === '3d'));
-  densityBtn.classList.add('hidden');
-}
-if (bootParams.get('wrap') === '0') {
-  appState.showWrap = false;
-  wrapToggleBtn.classList.remove('active');
+if (bootParams.get('mode') === 'ascii') {
+  appState.renderMode = 'ascii';
+  document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.render === 'ascii'));
+  densityBtn.classList.remove('hidden');
 }
 if (bootParams.get('spin') === '0') {
   appState.autoSpin = false;
   spinToggleBtn.classList.remove('active');
 }
 
-syncAdminUI();
-renderGallery();
-syncBuilderUI();
-syncVaseUI();
-handleResize();
-rebuildScene();
-camera.position.z = zoomDist;
-camera.position.y = zoomDist * 0.34;
+if (bootParams.get('view') === 'closeup') {
+  const idx = bootParams.get('b') === '2' ? 1 : 0;
+  const item = store.getAll()[idx] || store.getAll()[0];
+  if (bootParams.get('size') === '51') {
+    const big = makeRandomBouquetConfig();
+    big.number = '№3';
+    big.subtitle = 'гранд · 51';
+    big.palette = 'blush';
+    big.counts = { peony_rose: 25, ranunculus: 14, peony: 8, matthiola: 4 };
+    enterCloseupMode(big, { isDraft: true, displayMode: 'vase' });
+  } else {
+    enterCloseupMode(item, { isDraft: false, displayMode: bootParams.get('display') || 'vase' });
+  }
+  camPos.set(0, closeZoom * 0.30, closeZoom);
+  camLook.set(0, 0, 0);
+} else {
+  enterShelfMode();
+  shelfPanX = shelfTargetPanX;
+  shelfDist = shelfTargetDist;
+  camPos.set(shelfPanX, 2.65, shelfDist);
+  camLook.set(shelfPanX, 1.72, 0);
+}
+
 animate();
+
 store.syncFromRemote().then((updated) => {
-  if (updated) {
-    renderGallery();
-    rebuildScene();
+  if (updated && appState.sceneMode === 'shelf') {
+    rebuildShelf();
   }
 });

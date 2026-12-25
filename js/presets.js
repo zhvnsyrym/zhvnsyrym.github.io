@@ -14,16 +14,19 @@ import {
   buildWrapping,
 } from './flowers3d.js';
 
+// Editorial botanical catalog (color swatches instead of emojis!)
 export const FLOWER_CATALOG = [
-  { id: 'peony_rose', name: 'Пионовидная роза', icon: '🌹' },
-  { id: 'ranunculus', name: 'Ранункулюс', icon: '🌸' },
-  { id: 'peony', name: 'Пион', icon: '🌺' },
-  { id: 'matthiola', name: 'Маттиола', icon: '🤍' },
-  { id: 'tulip', name: 'Тюльпан', icon: '🌷' },
-  { id: 'daisy', name: 'Ромашка', icon: '🌼' },
-  { id: 'hydrangea', name: 'Гортензия', icon: '🪻' },
-  { id: 'eucalyptus', name: 'Эвкалипт', icon: '🌿' },
+  { id: 'peony_rose', name: 'Пионовидная роза', dot: '#f5b8cb', radius: 0.36 },
+  { id: 'ranunculus', name: 'Ранункулюс', dot: '#f8a8c4', radius: 0.43 },
+  { id: 'peony', name: 'Пион', dot: '#e57ba0', radius: 0.45 },
+  { id: 'matthiola', name: 'Маттиола', dot: '#f4f6ee', radius: 0.24 },
+  { id: 'tulip', name: 'Тюльпан', dot: '#f498b4', radius: 0.32 },
+  { id: 'daisy', name: 'Ромашка', dot: '#f8d264', radius: 0.35 },
+  { id: 'hydrangea', name: 'Гортензия', dot: '#c6b0ef', radius: 0.48 },
+  { id: 'eucalyptus', name: 'Эвкалипт', dot: '#76ab84', radius: 0.24 },
 ];
+
+export const FLOWER_META = Object.fromEntries(FLOWER_CATALOG.map((f) => [f.id, f]));
 
 export const OFFICIAL_BOUQUETS = [
   {
@@ -32,11 +35,20 @@ export const OFFICIAL_BOUQUETS = [
     official: true,
     presetType: 'ranunculus_peony',
     subtitle: 'the first one',
+    dateLabel: 'декабрь 2026',
+    note: '',
     wrap: 'vellum',
     ribbon: '#f0cad6',
     palette: 'blush',
     seed: 202,
     counts: { ranunculus: 5, peony: 3, matthiola: 2 },
+    vase: {
+      preset: 'cylinder_glass',
+      neck: 0.64,
+      belly: 0.50,
+      height: 0.68,
+      materialId: 'clear_glass',
+    },
   },
   {
     id: 'official-2',
@@ -44,11 +56,20 @@ export const OFFICIAL_BOUQUETS = [
     official: true,
     presetType: 'celine_dome',
     subtitle: 'new year one',
+    dateLabel: 'декабрь 2026',
+    note: '',
     wrap: 'celine',
     ribbon: '#f8f3eb',
     palette: 'blush',
     seed: 101,
-    counts: { peony_rose: 30, matthiola: 6, eucalyptus: 4 },
+    counts: { peony_rose: 36, matthiola: 6, eucalyptus: 4 },
+    vase: {
+      preset: 'amphora',
+      neck: 0.44,
+      belly: 0.86,
+      height: 0.64,
+      materialId: 'milk_ceramic',
+    },
   },
 ];
 
@@ -81,8 +102,7 @@ function createSingleFlower(type, paletteKey, scale, rand, overrideColors = null
   }
 }
 
-// Orient flower smoothly outward along its stem vector from bouquet center
-function orientFlowerHead(flowerMesh, headPos, pivotOrigin, tiltStrength = 0.85) {
+function orientFlowerHead(flowerMesh, headPos, pivotOrigin, tiltStrength = 0.86) {
   const radial = new THREE.Vector3().subVectors(headPos, pivotOrigin).normalize();
   const up = new THREE.Vector3(0, 1, 0);
   const blended = radial.clone().lerp(up, 1 - tiltStrength).normalize();
@@ -92,16 +112,13 @@ function orientFlowerHead(flowerMesh, headPos, pivotOrigin, tiltStrength = 0.85)
 }
 
 // ================= №1: RANUNCULUS + RASPBERRY-EDGED PEONIES + WHITE MATTHIOLA =================
-// Faithful to the real gifted bouquet (photos 2 & 3):
-// 5 lush porcelain-pink spiral ranunculus + 3 plump blush peonies with raspberry outer edges + 2 white Matthiola spires
-function buildOfficialBouquetRanunculusPeony(config, showWrap) {
+function buildOfficialBouquetRanunculusPeony(config, showWrap, stemOpts = {}) {
   const rand = mulberry32(config.seed || 202);
   const root = new THREE.Group();
-  const stemBaseY = showWrap ? -1.35 : -2.25;
+  const stemBaseY = stemOpts.stemBottomY ?? (showWrap ? -1.35 : -2.25);
   const stemPivot = new THREE.Vector3(0, -1.10, 0);
   const stemSpecs = [];
 
-  // 5 silky concentric spiral ranunculus — cleanly spaced so each rosette kisses its neighbor without colliding!
   const ranSpecs = [
     { pos: [-0.22, 0.86, 0.42], scale: 1.15, main: '#fbc2d4', inner: '#e47c9d', outer: '#fff0f5' },
     { pos: [0.54, 0.90, 0.14], scale: 1.08, main: '#fddcd2', inner: '#e8a293', outer: '#fff5f1' },
@@ -119,7 +136,6 @@ function buildOfficialBouquetRanunculusPeony(config, showWrap) {
     stemSpecs.push({ start: base, end: head, color: '#4d8245', leafCount: showWrap ? 1 : 2 });
   });
 
-  // 3 plump blush peonies with signature raspberry-crimson outer edge strokes
   const peoSpecs = [
     { pos: [-0.66, 0.20, 0.56], scale: 1.10 },
     { pos: [-0.68, 1.12, -0.14], scale: 1.02 },
@@ -130,10 +146,10 @@ function buildOfficialBouquetRanunculusPeony(config, showWrap) {
     const head = new THREE.Vector3(...sp.pos);
     const base = new THREE.Vector3(sp.pos[0] * 0.10, stemBaseY, sp.pos[2] * 0.10);
     const fl = buildPeony({
-      main: '#f9c8d8',
-      inner: '#e288a8',
-      outer: '#fff2f6',
-      accent: '#b01c50',
+      main: '#fad0df',
+      inner: '#eb95b4',
+      outer: '#ffeaf2',
+      accent: '#c4245a',
       scale: sp.scale,
       rand,
     });
@@ -142,7 +158,6 @@ function buildOfficialBouquetRanunculusPeony(config, showWrap) {
     stemSpecs.push({ start: base, end: head, color: '#477840', leafCount: showWrap ? 1 : 2 });
   });
 
-  // 2 delicate white Matthiola spires on upper-left rising gently above the bouquet
   const matSpecs = [
     { pos: [-0.90, 0.72, 0.24], scale: 1.08 },
     { pos: [-0.30, 1.06, -0.58], scale: 1.02 },
@@ -156,7 +171,7 @@ function buildOfficialBouquetRanunculusPeony(config, showWrap) {
     stemSpecs.push({ start: base, end: head, color: '#588f4c', leafCount: 1 });
   });
 
-  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: true, rand }));
+  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: true, rand, ...stemOpts }));
 
   if (showWrap && config.wrap !== 'none') {
     const wrap = buildWrapping({
@@ -174,20 +189,17 @@ function buildOfficialBouquetRanunculusPeony(config, showWrap) {
   return { group: root, stemBottomY: stemBaseY, bouquetRadius: 1.45 };
 }
 
-// ================= №2: LUXURY CELINE FLORAL DOME (30 SILKY BOMBASTIC ROSES + MATTHIOLA) =================
-// Faithful to photo 1: plush hemispherical dome of porcelain-pink & cream Bombastic peony roses
-// with delicate white Matthiola accents and warm champagne/mauve wrap + long ivory ribbons!
-function buildOfficialBouquetCelineDome(config, showWrap) {
+// ================= №2: LUXURY CELINE FLORAL DOME (36 BOMBASTIC ROSES + MATTHIOLA) =================
+function buildOfficialBouquetCelineDome(config, showWrap, stemOpts = {}) {
   const rand = mulberry32(config.seed || 101);
   const root = new THREE.Group();
-  const stemBaseY = showWrap ? -1.40 : -2.20;
+  const stemBaseY = stemOpts.stemBottomY ?? (showWrap ? -1.40 : -2.20);
   const stemPivot = new THREE.Vector3(0, -0.70, 0);
   const stemSpecs = [];
 
   const domeR = 1.56;
   const totalRoses = 36;
 
-  // Authentic Céline Floral porcelain blush, baby pink, cream & ivory-sage Bombastic palette!
   const roseShades = [
     { main: '#fbc7d7', inner: '#eb93b0', outer: '#fff2f7' },
     { main: '#fde2d8', inner: '#efaead', outer: '#fff8f5' },
@@ -196,7 +208,6 @@ function buildOfficialBouquetCelineDome(config, showWrap) {
     { main: '#f6eedc', inner: '#cfdcb8', outer: '#fcfaf4' },
   ];
 
-  // Plush Fibonacci dome reaching down right into the Céline champagne paper collar (zero stem gap!)
   for (let i = 0; i < totalRoses; i++) {
     const t = (i + 0.5) / totalRoses;
     const phi = Math.acos(1 - t * 0.84);
@@ -217,7 +228,6 @@ function buildOfficialBouquetCelineDome(config, showWrap) {
     stemSpecs.push({ start: base, end: head, color: '#4d8044', leafCount: 0 });
   }
 
-  // 6 delicate white Matthiola accents peeking gracefully above the rose dome (just like photo 1!)
   const matCoords = [
     [-0.55, 0.92, -0.35],
     [0.62, 0.88, 0.16],
@@ -235,9 +245,8 @@ function buildOfficialBouquetCelineDome(config, showWrap) {
     stemSpecs.push({ start: base, end: head, color: '#588c4c', leafCount: 0 });
   });
 
-  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: !showWrap, rand }));
+  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: !showWrap, rand, ...stemOpts }));
 
-  // Sculpted champagne + dusty-mauve Céline Floral collar snugly cupping the dome + long flowing ivory ribbons
   if (showWrap && config.wrap !== 'none') {
     const wrap = buildWrapping({
       styleId: config.wrap || 'celine',
@@ -254,13 +263,87 @@ function buildOfficialBouquetCelineDome(config, showWrap) {
   return { group: root, stemBottomY: stemBaseY, bouquetRadius: 1.78 };
 }
 
+// ================= COLLISION-FREE MULTI-LAYER BOUQUET PACKER (HANDLES 3 TO 65+ FLOWERS!) =================
+function packBouquetHeads(items, rand) {
+  const n = items.length;
+  // Adaptive per-flower scale: lush & bold for intimate bouquets, sleek & tight for grand 51+ bouquets
+  const globalScale = n <= 8 ? 1.06 : n <= 18 ? 0.96 : n <= 35 ? 0.87 : 0.79;
+
+  // Estimate surface area required on a spherical dome cap so blooms kiss cleanly without colliding
+  let totalArea = 0;
+  const nodes = items.map((type, i) => {
+    const baseR = (FLOWER_META[type]?.radius || 0.36) * globalScale;
+    const sc = globalScale * (0.92 + rand() * 0.16);
+    const rad = baseR * (sc / globalScale);
+    totalArea += Math.PI * rad * rad;
+    return { type, sc, rad, i };
+  });
+
+  // Cap coverage grows gracefully from 54° (small posy) up to 84° (grand florist dome)
+  const capFrac = n <= 6 ? 0.44 : n <= 14 ? 0.62 : n <= 28 ? 0.76 : 0.88;
+  // Surface area of spherical cap = 2 * PI * R^2 * capFrac -> solve for R with ~1.30 floral cushion factor
+  const domeR = Math.max(0.72, Math.min(2.35, Math.sqrt((totalArea * 1.28) / (2 * Math.PI * capFrac))));
+  const ySquash = n > 24 ? 0.68 : 0.76;
+  const baseLift = n > 24 ? 0.24 : 0.42;
+
+  // Initial golden-angle Fibonacci placement on dome
+  const pts = nodes.map((nd, i) => {
+    const t = (i + 0.5) / Math.max(1, n);
+    const phi = Math.acos(1 - t * capFrac);
+    const theta = Math.PI * (1 + Math.sqrt(5)) * i + (rand() - 0.5) * 0.12;
+    const r = domeR * (0.95 + rand() * 0.09);
+    return {
+      ...nd,
+      pos: new THREE.Vector3(
+        Math.sin(phi) * Math.cos(theta) * r,
+        Math.cos(phi) * r * ySquash + baseLift,
+        Math.sin(phi) * Math.sin(theta) * r
+      ),
+    };
+  });
+
+  // 10 iterations of 3D pairwise spherical repulsion -> ZERO intersecting/glitchy flowers even at 55+ blooms!
+  const centerRef = new THREE.Vector3(0, baseLift, 0);
+  const delta = new THREE.Vector3();
+  for (let iter = 0; iter < 10; iter++) {
+    for (let a = 0; a < pts.length; a++) {
+      for (let b = a + 1; b < pts.length; b++) {
+        delta.subVectors(pts[a].pos, pts[b].pos);
+        const dist = delta.length() || 0.001;
+        const minDist = (pts[a].rad + pts[b].rad) * 0.96;
+        if (dist < minDist) {
+          const push = (minDist - dist) * 0.46;
+          delta.multiplyScalar(push / dist);
+          pts[a].pos.add(delta);
+          pts[b].pos.sub(delta);
+        }
+      }
+    }
+    // Gently re-project onto the lush dome shell so silhouette stays sculptural & cohesive
+    for (let a = 0; a < pts.length; a++) {
+      const p = pts[a].pos;
+      const dx = p.x;
+      const dy = (p.y - baseLift) / ySquash;
+      const dz = p.z;
+      const curR = Math.hypot(dx, dy, dz) || 1;
+      const targetR = THREE.MathUtils.lerp(curR, domeR, 0.55);
+      p.x = (dx / curR) * targetR;
+      p.y = Math.max(0.08, (dy / curR) * targetR * ySquash + baseLift);
+      p.z = (dz / curR) * targetR;
+    }
+  }
+
+  return { pts, domeR };
+}
+
 // ================= CUSTOM PROCEDURAL BOUQUET COMPOSER =================
-export function buildBouquetFromConfig(config, { showWrap = true } = {}) {
+export function buildBouquetFromConfig(config, { showWrap = true, neckPinchY = null, neckPinchRadius = null, stemBottomY = null } = {}) {
+  const stemOpts = { neckPinchY, neckPinchRadius, stemBottomY };
   if (config.presetType === 'ranunculus_peony') {
-    return buildOfficialBouquetRanunculusPeony(config, showWrap);
+    return buildOfficialBouquetRanunculusPeony(config, showWrap, stemOpts);
   }
   if (config.presetType === 'celine_dome') {
-    return buildOfficialBouquetCelineDome(config, showWrap);
+    return buildOfficialBouquetCelineDome(config, showWrap, stemOpts);
   }
 
   const rand = mulberry32(config.seed || 777);
@@ -272,12 +355,16 @@ export function buildBouquetFromConfig(config, { showWrap = true } = {}) {
   const counts = config.counts || { ranunculus: 5, peony: 3, matthiola: 2 };
 
   for (const [type, qty] of Object.entries(counts)) {
-    const n = Math.max(0, Math.min(24, Number(qty) || 0));
+    const n = Math.max(0, Math.min(45, Number(qty) || 0));
     for (let i = 0; i < n; i++) {
       if (type === 'matthiola' || type === 'eucalyptus') tallItems.push(type);
       else items.push(type);
     }
   }
+
+  // Cap total main blooms softly at 65 for rock-solid 60 FPS on mobile
+  if (items.length > 65) items.length = 65;
+  if (tallItems.length > 16) tallItems.length = 16;
 
   if (items.length === 0 && tallItems.length === 0) {
     items.push('ranunculus', 'peony_rose', 'tulip');
@@ -288,62 +375,71 @@ export function buildBouquetFromConfig(config, { showWrap = true } = {}) {
     [items[i], items[j]] = [items[j], items[i]];
   }
 
-  const stemBaseY = showWrap ? -1.35 : -2.25;
-  const stemPivot = new THREE.Vector3(0, -0.95, 0);
-  const totalMain = items.length;
-  const domeR = Math.min(1.62, 0.72 + Math.sqrt(Math.max(1, totalMain)) * 0.22);
+  const stemBaseY = stemBottomY ?? (showWrap ? -1.42 : -2.25);
+  const stemPivot = new THREE.Vector3(0, -0.92, 0);
   const paletteKey = config.palette || 'blush';
   const mixPalettes = Object.keys(COLOR_PALETTES);
 
-  items.forEach((type, i) => {
-    const t = (i + 0.5) / Math.max(1, totalMain);
-    const phi = Math.acos(1 - t * (totalMain > 10 ? 0.68 : 0.56));
-    const theta = Math.PI * (1 + Math.sqrt(5)) * i + (rand() - 0.5) * 0.14;
-    const r = domeR * (0.90 + rand() * 0.16);
+  const { pts, domeR } = packBouquetHeads(items, rand);
 
-    const x = Math.sin(phi) * Math.cos(theta) * r;
-    const y = Math.cos(phi) * r * 0.72 + 0.42 + (rand() - 0.5) * 0.12;
-    const z = Math.sin(phi) * Math.sin(theta) * r;
-
-    const head = new THREE.Vector3(x, y, z);
-    const base = new THREE.Vector3(x * 0.10, stemBaseY, z * 0.10);
-
+  // Subtle shade variations within the chosen palette so even a 51-rose monochrome bouquet looks natural & alive!
+  pts.forEach((nd, i) => {
     const pKey = paletteKey === 'mix' ? mixPalettes[i % mixPalettes.length] : paletteKey;
-    const sc = (totalMain > 16 ? 0.86 : 1.02) + rand() * 0.14;
-    const fl = createSingleFlower(type, pKey, sc, rand);
-    orientFlowerHead(fl, head, stemPivot, 0.92);
+    const fl = createSingleFlower(nd.type, pKey, nd.sc, rand);
+    orientFlowerHead(fl, nd.pos, stemPivot, 0.94);
     root.add(fl);
-    stemSpecs.push({ start: base, end: head, color: '#4d8245', leafCount: totalMain <= 12 ? 1 : (i % 3 === 0 ? 1 : 0) });
+    const base = new THREE.Vector3(nd.pos.x * 0.08, stemBaseY, nd.pos.z * 0.08);
+    stemSpecs.push({
+      start: base,
+      end: nd.pos,
+      color: '#4d8245',
+      leafCount: pts.length <= 14 ? 1 : (i % 4 === 0 ? 1 : 0),
+    });
   });
 
+  // Tall sculptural accents (Matthiola & Eucalyptus) placed cleanly around and slightly above the dome
   tallItems.forEach((type, i) => {
     const ang = (i / Math.max(1, tallItems.length)) * Math.PI * 2 + rand() * 0.4;
-    const rad = domeR * (0.65 + rand() * 0.28);
+    const rad = domeR * (0.58 + rand() * 0.34);
     const x = Math.cos(ang) * rad;
     const z = Math.sin(ang) * rad;
-    const y = 0.72 + rand() * 0.35;
+    const y = domeR * 0.56 + 0.25 + rand() * 0.32;
     const head = new THREE.Vector3(x, y, z);
-    const base = new THREE.Vector3(x * 0.10, stemBaseY, z * 0.10);
-    const fl = createSingleFlower(type, paletteKey === 'mix' ? 'white' : paletteKey, 0.90 + rand() * 0.14, rand);
+    const base = new THREE.Vector3(x * 0.09, stemBaseY, z * 0.09);
+    const fl = createSingleFlower(type, paletteKey === 'mix' ? 'white' : paletteKey, 0.88 + rand() * 0.16, rand);
     orientFlowerHead(fl, head, stemPivot, 0.46);
     root.add(fl);
     stemSpecs.push({ start: base, end: head, color: type === 'eucalyptus' ? '#4f7a58' : '#588f4c', leafCount: 1 });
   });
 
-  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: true, rand }));
+  // Automatic subtle rim foliage for big lush bouquets (20+ blooms) so perimeter looks florist-finished
+  if (pts.length >= 18 && tallItems.filter((t) => t === 'eucalyptus').length < 3) {
+    const rimLeaves = 6;
+    for (let i = 0; i < rimLeaves; i++) {
+      const ang = (i / rimLeaves) * Math.PI * 2 + 0.25;
+      const head = new THREE.Vector3(Math.cos(ang) * domeR * 0.96, 0.28, Math.sin(ang) * domeR * 0.96);
+      const base = new THREE.Vector3(Math.cos(ang) * 0.10, stemBaseY, Math.sin(ang) * 0.10);
+      const leaf = buildEucalyptus({ scale: 0.72, rand });
+      orientFlowerHead(leaf, head, stemPivot, 0.88);
+      root.add(leaf);
+      stemSpecs.push({ start: base, end: head, color: '#4c7552', leafCount: 0 });
+    }
+  }
+
+  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: !showWrap || pts.length < 18, rand, ...stemOpts }));
 
   if (showWrap && config.wrap && config.wrap !== 'none') {
     const wrap = buildWrapping({
       styleId: config.wrap,
       ribbonHex: config.ribbon || '#f8f3eb',
-      radius: Math.max(1.25, domeR * 1.12),
-      waistY: -1.12,
-      collarTopY: 0.42,
-      openFront: totalMain < 14,
-      longTails: totalMain >= 16,
+      radius: Math.max(1.25, domeR * 1.10),
+      waistY: -1.14,
+      collarTopY: pts.length >= 22 ? 0.62 : 0.44,
+      openFront: pts.length < 16,
+      longTails: pts.length >= 18,
     });
     if (wrap) root.add(wrap);
   }
 
-  return { group: root, stemBottomY: stemBaseY, bouquetRadius: Math.max(1.2, domeR * 1.1) };
+  return { group: root, stemBottomY: stemBaseY, bouquetRadius: Math.max(1.2, domeR * 1.12) };
 }

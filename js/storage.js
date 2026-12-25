@@ -1,10 +1,8 @@
 import { OFFICIAL_BOUQUETS } from './presets.js';
 
 const STORAGE_KEY = 'bouquet_atelier_gallery_v3';
-const ADMIN_PIN = '1104'; // Default admin PIN (Жансырым can change anytime!)
+const ADMIN_PIN = '1104';
 
-// Optional remote sync endpoint (e.g. Cloudflare Worker / Supabase REST)
-// Leave empty for pure localStorage mode; plug in URL + key when deploying cloud sync.
 const REMOTE_CONFIG = {
   endpoint: '',
   apiKey: '',
@@ -21,13 +19,24 @@ export class GalleryStore {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length >= 2) {
-          // Keep official subtitles synced cleanly without wiping saved custom bouquets
+        if (Array.isArray(parsed) && parsed.length >= 1) {
+          // Ensure official items receive default vases/subtitles/dates without losing user edits or №3+
           for (const off of OFFICIAL_BOUQUETS) {
             const match = parsed.find((x) => x.id === off.id);
-            if (match && !match.customTitle) {
-              match.subtitle = off.subtitle;
+            if (match) {
+              if (!match.subtitle && !match.customTitle) match.subtitle = off.subtitle;
+              if (!match.vase) match.vase = structuredClone(off.vase);
+              if (match.dateLabel === undefined) match.dateLabel = off.dateLabel;
+              if (match.note === undefined) match.note = '';
             }
+          }
+          // Guarantee every custom bouquet also has a default vase for the 3D shelf
+          for (const item of parsed) {
+            if (!item.vase || item.vase.preset === 'none') {
+              item.vase = { preset: 'ceramic_round', neck: 0.44, belly: 0.84, height: 0.56, materialId: 'milk_ceramic' };
+            }
+            if (item.note === undefined) item.note = '';
+            if (!item.dateLabel) item.dateLabel = formatRuMonthYear(item.createdAt);
           }
           return parsed;
         }
@@ -51,7 +60,7 @@ export class GalleryStore {
       });
       if (!res.ok) return false;
       const remoteItems = await res.json();
-      if (Array.isArray(remoteItems) && remoteItems.length >= 2) {
+      if (Array.isArray(remoteItems) && remoteItems.length >= 1) {
         this.items = remoteItems;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.items));
         return true;
@@ -85,7 +94,6 @@ export class GalleryStore {
   }
 
   renumberCustom() {
-    // Keep №1, №2 intact; sequentially number subsequent entries unless custom-titled
     this.items.forEach((item, idx) => {
       if (!item.customTitle) {
         item.number = `№${idx + 1}`;
@@ -95,19 +103,26 @@ export class GalleryStore {
 
   addBouquet(config, { official = false, customTitle = '' } = {}) {
     const num = customTitle || this.nextNumberLabel();
+    const defaultVase =
+      config.vase && config.vase.preset !== 'none'
+        ? { ...config.vase }
+        : { preset: 'ceramic_round', neck: 0.44, belly: 0.84, height: 0.56, materialId: 'milk_ceramic' };
+
     const entry = {
       id: `b-${Date.now()}-${Math.floor(Math.random() * 999)}`,
       number: num,
       customTitle: !!customTitle,
       official,
       presetType: config.presetType || null,
-      subtitle: config.subtitle || 'кастомный букет',
+      subtitle: config.subtitle || '',
+      dateLabel: config.dateLabel || formatRuDayMonth(new Date()),
+      note: config.note || '',
       wrap: config.wrap || 'vellum',
       ribbon: config.ribbon || '#f5efe6',
       palette: config.palette || 'blush',
       seed: config.seed || Math.floor(Math.random() * 99999),
       counts: { ...(config.counts || {}) },
-      vase: config.vase ? { ...config.vase } : null,
+      vase: defaultVase,
       createdAt: new Date().toISOString(),
     };
     this.items.push(entry);
@@ -116,10 +131,19 @@ export class GalleryStore {
     return entry;
   }
 
+  updateBouquet(id, patch) {
+    const item = this.items.find((b) => b.id === id);
+    if (!item) return null;
+    Object.assign(item, patch);
+    if (patch.counts) item.counts = { ...patch.counts };
+    if (patch.vase) item.vase = { ...patch.vase };
+    this.saveLocal();
+    return item;
+  }
+
   deleteBouquet(id) {
     const idx = this.items.findIndex((b) => b.id === id);
     if (idx === -1) return false;
-    // Prevent accidental deletion of №1 & №2 unless admin explicitly confirms
     if (this.items[idx].official && !this.isAdmin) return false;
     this.items.splice(idx, 1);
     this.renumberCustom();
@@ -128,7 +152,7 @@ export class GalleryStore {
   }
 
   renameBouquet(id, newLabel) {
-    const item = this.getById(id);
+    const item = this.items.find((b) => b.id === id);
     if (!item || !newLabel.trim()) return false;
     item.number = newLabel.trim().slice(0, 24);
     item.customTitle = true;
@@ -162,4 +186,15 @@ export class GalleryStore {
     }
     return false;
   }
+}
+
+function formatRuDayMonth(d) {
+  const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  return `${d.getDate()} ${months[d.getMonth()]}`;
+}
+
+function formatRuMonthYear(iso) {
+  const d = iso ? new Date(iso) : new Date();
+  const months = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+  return `${months[d.getMonth()]} ${d.getFullYear()}`;
 }

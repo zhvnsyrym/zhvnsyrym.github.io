@@ -12,21 +12,21 @@ export function mulberry32(seed) {
   };
 }
 
-// Clean, true-to-life floral palettes (zero muddy browns!)
+// Curated botanical palettes (clean porcelain/editorial tones, zero muddy browns)
 export const COLOR_PALETTES = {
-  blush: { name: 'Пудровый', main: '#f9c7d6', inner: '#e483a2', outer: '#fff0f5', accent: '#b31f52' },
-  cream: { name: 'Кремовый', main: '#faeede', inner: '#e5bfa5', outer: '#fffbf6', accent: '#b7cca0' },
+  blush: { name: 'Пудровый', main: '#f9c8d8', inner: '#e688a8', outer: '#fff1f6', accent: '#b31f52' },
+  cream: { name: 'Кремовый', main: '#f9ecdc', inner: '#e4be9e', outer: '#fffbf6', accent: '#b8cda0' },
   white: { name: 'Белый', main: '#f6f6f2', inner: '#d4dec8', outer: '#ffffff', accent: '#8cb374' },
-  peach: { name: 'Персик', main: '#fcc6ab', inner: '#e88b68', outer: '#ffeadc', accent: '#d96b48' },
+  peach: { name: 'Персик', main: '#fdc7ac', inner: '#e88b68', outer: '#ffece0', accent: '#d96b48' },
   berry: { name: 'Винный', main: '#d44269', inner: '#7a1533', outer: '#f58ca8', accent: '#540a20' },
-  lavender: { name: 'Лаванда', main: '#ccb7f2', inner: '#8d6ec9', outer: '#efe8ff', accent: '#694ba6' },
-  butter: { name: 'Солнечный', main: '#fbe088', inner: '#e0a938', outer: '#fff6cf', accent: '#c9881c' },
+  lavender: { name: 'Лаванда', main: '#cdb9f2', inner: '#8f70cb', outer: '#f1ebff', accent: '#694ba6' },
+  butter: { name: 'Солнечный', main: '#fbe08a', inner: '#e0a938', outer: '#fff7d4', accent: '#c9881c' },
 };
 
 export const WRAP_STYLES = {
   none: { name: 'Без обёртки', outer: null, inner: null, mid: null, opacity: 0 },
-  vellum: { name: 'Белая калька', outer: '#cfd0d8', inner: '#e4e4ec', mid: null, opacity: 0.42, ribbon: '#f0cad6' },
-  celine: { name: 'Шампань + какао', outer: '#ebd2bc', inner: '#faf3ea', mid: '#a3808c', opacity: 0.97, ribbon: '#faf5ed' },
+  vellum: { name: 'Белая калька', outer: '#d6d6de', inner: '#ececf2', mid: null, opacity: 0.44, ribbon: '#f0cad6' },
+  celine: { name: 'Шампань + какао', outer: '#ebd2bc', inner: '#faf3ea', mid: '#9e7c88', opacity: 0.97, ribbon: '#faf5ed' },
   craft: { name: 'Тёплый крафт', outer: '#cfa780', inner: '#f2e6d8', mid: null, opacity: 0.96, ribbon: '#7c5538' },
   blush: { name: 'Пудровая', outer: '#e8beca', inner: '#fdf0f4', mid: '#ba8494', opacity: 0.94, ribbon: '#fcf4f6' },
   graphite: { name: 'Графит', outer: '#322d32', inner: '#4f474f', mid: null, opacity: 0.96, ribbon: '#e2d2be' },
@@ -41,36 +41,103 @@ export const RIBBON_COLORS = [
 ];
 
 export const VASE_MATERIALS = {
-  milk_ceramic: { name: 'Молочная керамика', color: '#ede6dc', roughness: 0.48, metalness: 0.03, transmission: 0, opacity: 1 },
-  clear_glass: { name: 'Прозрачное стекло', color: '#d8e8f0', roughness: 0.08, metalness: 0.04, transmission: 0.72, opacity: 0.34, transparent: true },
-  smoked_glass: { name: 'Дымчатое стекло', color: '#75707a', roughness: 0.14, metalness: 0.08, transmission: 0.50, opacity: 0.52, transparent: true },
-  terracotta: { name: 'Терракота', color: '#c47a5b', roughness: 0.74, metalness: 0.02, transmission: 0, opacity: 1 },
-  blush_ceramic: { name: 'Розовая керамика', color: '#e4bcc6', roughness: 0.44, metalness: 0.04, transmission: 0, opacity: 1 },
-  matte_noir: { name: 'Матовый графит', color: '#2e2a2f', roughness: 0.62, metalness: 0.10, transmission: 0, opacity: 1 },
+  milk_ceramic: { name: 'Молочная керамика', color: '#ede6dc', roughness: 0.38, metalness: 0.02, clearcoat: 0.55, clearcoatRoughness: 0.24, transmission: 0, opacity: 1 },
+  clear_glass: { name: 'Прозрачное стекло', color: '#e6f2f7', roughness: 0.06, metalness: 0.02, clearcoat: 1.0, clearcoatRoughness: 0.05, transmission: 0.88, opacity: 0.42, transparent: true },
+  smoked_glass: { name: 'Дымчатое стекло', color: '#7a7580', roughness: 0.09, metalness: 0.06, clearcoat: 0.9, clearcoatRoughness: 0.08, transmission: 0.62, opacity: 0.58, transparent: true },
+  terracotta: { name: 'Терракота', color: '#c47a5b', roughness: 0.78, metalness: 0.01, clearcoat: 0.08, clearcoatRoughness: 0.6, transmission: 0, opacity: 1 },
+  blush_ceramic: { name: 'Розовая керамика', color: '#e6bec8', roughness: 0.34, metalness: 0.03, clearcoat: 0.65, clearcoatRoughness: 0.20, transmission: 0, opacity: 1 },
+  matte_noir: { name: 'Матовый графит', color: '#2b272c', roughness: 0.66, metalness: 0.08, clearcoat: 0.14, clearcoatRoughness: 0.5, transmission: 0, opacity: 1 },
 };
 
-// ================= SHARED SMOOTH VELVET BOTANICAL MATERIALS =================
-const SHARED_PETAL_MAT = new THREE.MeshStandardMaterial({
+// ================= PROCEDURAL BOTANICAL PETAL VEIN & SILK TEXTURES =================
+function createPetalMaps() {
+  const size = 256;
+  const albedoC = document.createElement('canvas');
+  albedoC.width = size;
+  albedoC.height = size;
+  const ctx = albedoC.getContext('2d');
+
+  // Soft white-to-ivory luminous petal base (multiplied by vertex color!)
+  const grad = ctx.createLinearGradient(0, size, 0, 0);
+  grad.addColorStop(0.0, '#e3dde0');
+  grad.addColorStop(0.28, '#f6f3f5');
+  grad.addColorStop(0.85, '#ffffff');
+  grad.addColorStop(1.0, '#ffffff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Delicate radiating botanical petal veins
+  ctx.lineCap = 'round';
+  for (let i = -9; i <= 9; i++) {
+    const spread = i / 9;
+    const alpha = 0.045 + (1 - Math.abs(spread)) * 0.05;
+    ctx.strokeStyle = `rgba(170, 140, 154, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = i === 0 ? 1.8 : 1.0;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5 + spread * 14, size);
+    ctx.quadraticCurveTo(
+      size * 0.5 + spread * size * 0.32,
+      size * 0.48,
+      size * 0.5 + spread * size * 0.52,
+      4
+    );
+    ctx.stroke();
+  }
+
+  // Fine silky micro-grain
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = img.data;
+  for (let p = 0; p < d.length; p += 4) {
+    const n = (((p * 1103515245 + 12345) >>> 16) & 15) - 7;
+    d[p] = Math.min(255, Math.max(0, d[p] + n * 0.45));
+    d[p + 1] = Math.min(255, Math.max(0, d[p + 1] + n * 0.45));
+    d[p + 2] = Math.min(255, Math.max(0, d[p + 2] + n * 0.45));
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const map = new THREE.CanvasTexture(albedoC);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+
+  // Matching subtle bump texture for velvet silk petal ridges
+  const bump = new THREE.CanvasTexture(albedoC);
+  bump.wrapS = THREE.ClampToEdgeWrapping;
+  bump.wrapT = THREE.ClampToEdgeWrapping;
+
+  return { map, bump };
+}
+
+const PETAL_MAPS = createPetalMaps();
+
+// Museum-grade velvety botanical materials (MeshPhysicalMaterial with soft grazing sheen!)
+export const SHARED_PETAL_MAT = new THREE.MeshPhysicalMaterial({
   vertexColors: true,
-  roughness: 0.56,
-  metalness: 0.01,
-  emissive: new THREE.Color('#2b141e'),
-  emissiveIntensity: 0.28,
+  map: PETAL_MAPS.map,
+  bumpMap: PETAL_MAPS.bump,
+  bumpScale: 0.012,
+  roughness: 0.52,
+  metalness: 0.0,
+  sheen: 0.85,
+  sheenRoughness: 0.44,
+  sheenColor: new THREE.Color('#ffe8f0'),
+  emissive: new THREE.Color('#2a1520'),
+  emissiveIntensity: 0.16,
   side: THREE.DoubleSide,
 });
 SHARED_PETAL_MAT.userData.shared = true;
 
-const SHARED_STEM_MAT = new THREE.MeshStandardMaterial({
+export const SHARED_STEM_MAT = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.66,
-  metalness: 0.01,
-  emissive: new THREE.Color('#0d1c0d'),
-  emissiveIntensity: 0.18,
+  roughness: 0.58,
+  metalness: 0.02,
+  emissive: new THREE.Color('#0c1b0d'),
+  emissiveIntensity: 0.14,
   side: THREE.DoubleSide,
 });
 SHARED_STEM_MAT.userData.shared = true;
 
-// ================= FAST GEOMETRY ACCUMULATOR =================
+// ================= FAST GEOMETRY ACCUMULATOR (WITH UV SUPPORT!) =================
 const _tmpMat = new THREE.Matrix4();
 const _tmpQuat = new THREE.Quaternion();
 const _tmpPos = new THREE.Vector3();
@@ -84,6 +151,7 @@ export class GeometryAccumulator {
   constructor() {
     this.positions = [];
     this.normals = [];
+    this.uvs = [];
     this.colors = [];
   }
 
@@ -91,6 +159,7 @@ export class GeometryAccumulator {
     const nonIdx = geo.index ? geo.toNonIndexed() : geo;
     const pAttr = nonIdx.attributes.position;
     const nAttr = nonIdx.attributes.normal;
+    const uAttr = nonIdx.attributes.uv;
     const cAttr = nonIdx.attributes.color;
 
     if (matrix) {
@@ -121,6 +190,12 @@ export class GeometryAccumulator {
         this.normals.push(0, 1, 0);
       }
 
+      if (uAttr) {
+        this.uvs.push(uAttr.getX(i), uAttr.getY(i));
+      } else {
+        this.uvs.push(0.5, 0.5);
+      }
+
       if (cAttr) {
         this.colors.push(cr * cAttr.getX(i), cg * cAttr.getY(i), cb * cAttr.getZ(i));
       } else {
@@ -135,56 +210,55 @@ export class GeometryAccumulator {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
     return geo;
   }
 }
 
-// ================= TRUE ROUNDED SPOON PETAL GEOMETRY (ZERO SHARP SPEAR TIPS!) =================
+// ================= TRUE ROUNDED SPOON PETAL GEOMETRY =================
 function createRoundedPetalGeometry({
   width = 0.50,
   length = 0.62,
   cup = 0.16,
   curl = 0.08,
   ruffle = 0.025,
-  roundCap = 0.66, // v where circular semicircular dome begins
-  baseShade = 0.62,
-  tipShade = 1.04,
+  roundCap = 0.66,
+  baseShade = 0.70,
+  tipShade = 1.05,
   segW = 7,
   segL = 8,
 } = {}) {
   const geo = new THREE.PlaneGeometry(width, length, segW, segL);
   const pos = geo.attributes.position;
+  const uvAttr = geo.attributes.uv;
   const colors = new Float32Array(pos.count * 3);
 
   for (let i = 0; i < pos.count; i++) {
     const rawX = pos.getX(i);
     const rawY = pos.getY(i);
-    const v = Math.max(0, Math.min(1, (rawY + length / 2) / length)); // 0 base -> 1 tip
-    const u = Math.max(-1, Math.min(1, rawX / (width / 2))); // -1 .. 1
+    const v = Math.max(0, Math.min(1, (rawY + length / 2) / length));
+    const u = Math.max(-1, Math.min(1, rawX / (width / 2)));
 
-    // Smooth semicircular top cap + gently tapered base (true rose/peony/tulip petal!)
     let wProfile;
     if (v < roundCap) {
-      wProfile = 0.28 + 0.72 * Math.sin((v / roundCap) * (Math.PI * 0.5));
+      wProfile = 0.26 + 0.74 * Math.sin((v / roundCap) * (Math.PI * 0.5));
     } else {
       const vt = (v - roundCap) / (1 - roundCap);
-      // Smooth full circular arc at top
       wProfile = Math.sqrt(Math.max(0.0, 1.0 - vt * vt * 0.96));
     }
 
     const x = u * (width * 0.5) * wProfile;
     const yOut = v * length;
 
-    // Silky concave spoon cupping + subtle outward tip curl + gentle organic wave
     const cupZ = (1 - u * u) * cup * Math.sin(v * Math.PI * 0.88);
-    const tipCurl = Math.pow(v, 2.6) * curl;
-    const wave = Math.sin(u * Math.PI * 2.0) * ruffle * Math.pow(v, 1.6);
+    const tipCurl = Math.pow(v, 2.5) * curl;
+    const wave = Math.sin(u * Math.PI * 2.0) * ruffle * Math.pow(v, 1.5);
     const z = cupZ - tipCurl + wave;
 
     pos.setXYZ(i, x, yOut, z);
+    uvAttr.setXY(i, u * 0.5 + 0.5, v);
 
-    // Soft velvety radial shading (never dark/muddy!)
     const shade = baseShade + (tipShade - baseShade) * Math.pow(v, 0.72);
     colors[i * 3] = shade;
     colors[i * 3 + 1] = shade;
@@ -197,20 +271,19 @@ function createRoundedPetalGeometry({
   return geo;
 }
 
-// ================= PAUL NYLANDER CONTINUOUS PARAMETRIC 3D ROSE & RANUNCULUS SURFACE =================
-// Produces museum-grade, silky continuous spiraling petals with ZERO sharp corners!
+// ================= PAUL NYLANDER CONTINUOUS PARAMETRIC SPIRAL FLOWER =================
 function createParametricSpiralFlowerGeometry({
-  uSegs = 10,
+  uSegs = 9,
   vSegs = 135,
-  thetaStart = -2 * Math.PI,
-  thetaEnd = 15 * Math.PI,
-  petalFreq = 3.6,     // 3.6 = classic Bombastic garden rose, 4.8 = tight ranunculus spiral
-  openRate = 8.0,      // higher = tighter cupped dome (ranunculus/bombastic)
-  cupFactor = 1.95653,
-  cupOffset = 1.27689,
-  ruffleAmp = 0.0,
-  heightScale = 0.82,
-  radiusScale = 0.44,
+  thetaStart = 0.0,
+  thetaEnd = 16 * Math.PI,
+  petalFreq = 3.6,
+  openRate = 9.0,
+  cupFactor = 1.92,
+  cupOffset = 1.27,
+  ruffleAmp = 0.015,
+  heightScale = 0.84,
+  radiusScale = 0.42,
 } = {}) {
   const cols = uSegs + 1;
   const rows = vSegs + 1;
@@ -218,6 +291,7 @@ function createParametricSpiralFlowerGeometry({
 
   const positions = new Float32Array(vertCount * 3);
   const uvs = new Float32Array(vertCount * 2);
+  const meta = new Float32Array(vertCount * 2); // [u, vNorm] for tinting
   const indices = [];
 
   for (let iv = 0; iv <= vSegs; iv++) {
@@ -236,7 +310,7 @@ function createParametricSpiralFlowerGeometry({
     const cosP = Math.cos(phi);
 
     for (let iu = 0; iu <= uSegs; iu++) {
-      const u = iu / uSegs; // 0 = base inside bloom, 1 = outer lip of petal
+      const u = iu / uSegs;
       const yCurve = cupFactor * u * u * Math.pow(cupOffset * u - 1, 2) * sinP;
       const r = X * (u * sinP + yCurve * cosP);
       const wave = ruffleAmp > 0 ? Math.sin(theta * 9.0) * ruffleAmp * u * u : 0;
@@ -250,9 +324,12 @@ function createParametricSpiralFlowerGeometry({
       positions[idx * 3 + 1] = py;
       positions[idx * 3 + 2] = pz;
 
-      // Store u (petal base->tip) and vNorm (inner->outer spiral) in UV for velvety gradient coloring!
-      uvs[idx * 2] = u;
-      uvs[idx * 2 + 1] = vNorm;
+      // Map U along each scalloped petal and V from base -> outer rim so petal veins radiate cleanly!
+      uvs[idx * 2] = posMod / (2 * Math.PI);
+      uvs[idx * 2 + 1] = u;
+
+      meta[idx * 2] = u;
+      meta[idx * 2 + 1] = vNorm;
     }
   }
 
@@ -262,7 +339,6 @@ function createParametricSpiralFlowerGeometry({
       const b = a + 1;
       const c = (iv + 1) * cols + iu;
       const d = c + 1;
-      // Outward/upward facing winding so top petals catch key studio light silkily!
       indices.push(a, b, c);
       indices.push(b, d, c);
     }
@@ -273,16 +349,31 @@ function createParametricSpiralFlowerGeometry({
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+
+  // Gently blend tight inner-coil normals upward so inner heart NEVER catches dark shadow pits!
+  const norm = geo.attributes.normal;
+  for (let i = 0; i < vertCount; i++) {
+    const vNorm = meta[i * 2 + 1];
+    if (vNorm < 0.32) {
+      const blend = (1 - vNorm / 0.32) * 0.65;
+      const nx = norm.getX(i) * (1 - blend);
+      const ny = norm.getY(i) * (1 - blend) + blend;
+      const nz = norm.getZ(i) * (1 - blend);
+      const len = Math.hypot(nx, ny, nz) || 1;
+      norm.setXYZ(i, nx / len, ny / len, nz / len);
+    }
+  }
+
   geo.userData.shared = true;
+  geo.userData.meta = meta;
   return geo;
 }
 
-// Bake smooth inner->mid->outer velvety pastel colors onto a cached parametric spiral geometry
-function tintSpiralGeometry(baseGeo, { inner, main, outer, tipBoost = 1.06, centerShadow = 0.72 }) {
+function tintSpiralGeometry(baseGeo, { inner, main, outer, tipBoost = 1.07, centerShadow = 0.86 }) {
   const geo = baseGeo.clone();
   geo.userData.shared = false;
-  const uv = geo.attributes.uv;
-  const count = uv.count;
+  const meta = baseGeo.userData.meta;
+  const count = geo.attributes.position.count;
   const colors = new Float32Array(count * 3);
 
   const cIn = new THREE.Color(inner);
@@ -291,18 +382,16 @@ function tintSpiralGeometry(baseGeo, { inner, main, outer, tipBoost = 1.06, cent
   const tmp = new THREE.Color();
 
   for (let i = 0; i < count; i++) {
-    const u = uv.getX(i);     // 0 inner base -> 1 petal rim
-    const vNorm = uv.getY(i); // 0 tight spiral center -> 1 outer petals
+    const u = meta[i * 2];
+    const vNorm = meta[i * 2 + 1];
 
-    // Color transitions from richer pink spiral center -> main pastel blush -> creamy outer petals
-    if (vNorm < 0.45) {
-      tmp.copy(cIn).lerp(cMid, vNorm / 0.45);
+    if (vNorm < 0.44) {
+      tmp.copy(cIn).lerp(cMid, vNorm / 0.44);
     } else {
-      tmp.copy(cMid).lerp(cOut, (vNorm - 0.45) / 0.55);
+      tmp.copy(cMid).lerp(cOut, (vNorm - 0.44) / 0.56);
     }
 
-    // Subtle crevice shading near petal base (u=0) and luminous pastel glow at petal edge (u=1)!
-    const rimShade = centerShadow + (tipBoost - centerShadow) * Math.pow(u, 0.75);
+    const rimShade = centerShadow + (tipBoost - centerShadow) * Math.pow(u, 0.72);
     colors[i * 3] = Math.min(1, tmp.r * rimShade);
     colors[i * 3 + 1] = Math.min(1, tmp.g * rimShade);
     colors[i * 3 + 2] = Math.min(1, tmp.b * rimShade);
@@ -373,29 +462,29 @@ function getCylinder(key, rt, rb, h, segs = 6) {
   return GEO_CACHE[key];
 }
 
-// Small green calyx tucked cleanly UNDERNEATH the flower (never poking through petals!)
-function buildCalyxMesh(radius = 0.11, yOffset = -0.10, color = '#4f8246') {
+function buildCalyxMesh(radius = 0.11, yOffset = -0.09, color = '#4f8246') {
   const acc = new GeometryAccumulator();
   acc.add(getSphere('calyx_cup', radius, 8, 6), { pos: [0, yOffset, 0], scale: [1, 0.72, 1], color });
-  return new THREE.Mesh(acc.build(), SHARED_STEM_MAT);
+  const m = new THREE.Mesh(acc.build(), SHARED_STEM_MAT);
+  m.castShadow = true;
+  return m;
 }
 
-// Soft velvety bud cushion tucked inside the spiral center (eliminates any dark inner hole!)
-function buildHeartBudMesh(radius = 0.095, yOffset = 0.055, color = '#f29eb8') {
+function buildHeartBudMesh(radius = 0.11, yOffset = 0.14, color = '#f2a4be') {
   const acc = new GeometryAccumulator();
-  acc.add(getSphere('heart_bud', radius, 10, 8), { pos: [0, yOffset, 0], scale: [1, 0.72, 1], color });
+  acc.add(getSphere('heart_bud', radius, 10, 8), { pos: [0, yOffset, 0], scale: [1, 0.65, 1], color });
   return new THREE.Mesh(acc.build(), SHARED_PETAL_MAT);
 }
 
-// ================= 1. RANUNCULUS (Silky tight multi-ring spiral rosette — Hero of №1!) =================
+// ================= 1. RANUNCULUS (Silky multi-ring spiral rosette) =================
 export function buildRanunculus({ main = '#f9c2d3', inner = '#ea88a8', outer = '#ffedf3', scale = 1 } = {}) {
-  const base = getBaseParametric('ranunculus_spiral_v2', {
+  const base = getBaseParametric('ranunculus_v4', {
     uSegs: 9,
     vSegs: 155,
     thetaStart: 0.0,
-    thetaEnd: 20 * Math.PI,
-    petalFreq: 4.45,
-    openRate: 11.5,
+    thetaEnd: 21 * Math.PI,
+    petalFreq: 4.55,
+    openRate: 12.0,
     cupFactor: 1.72,
     cupOffset: 1.24,
     ruffleAmp: 0.015,
@@ -403,125 +492,130 @@ export function buildRanunculus({ main = '#f9c2d3', inner = '#ea88a8', outer = '
     radiusScale: 0.44,
   });
 
-  const geo = tintSpiralGeometry(base, { inner, main, outer, tipBoost: 1.06, centerShadow: 0.84 });
+  const geo = tintSpiralGeometry(base, { inner, main, outer, tipBoost: 1.07, centerShadow: 0.88 });
   const group = new THREE.Group();
   const blossom = new THREE.Mesh(geo, SHARED_PETAL_MAT);
   blossom.position.y = -0.02;
+  blossom.castShadow = true;
+  blossom.receiveShadow = true;
   group.add(blossom);
-  group.add(buildHeartBudMesh(0.115, 0.14, inner));
+  group.add(buildHeartBudMesh(0.11, 0.16, inner));
   group.add(buildCalyxMesh(0.11, -0.08, '#4e8045'));
   group.scale.setScalar(scale);
   return group;
 }
 
-// ================= 2. PEONY ROSE / BOMBASTIC (Silky Paul Nylander garden rose — Hero of №2!) =================
+// ================= 2. PEONY ROSE / BOMBASTIC (Garden rose with reflexed outer ring) =================
 export function buildPeonyRose({ main = '#f9c7d6', inner = '#ea8ea9', outer = '#fff0f5', scale = 1 } = {}) {
-  const base = getBaseParametric('peony_rose_spiral_v2', {
+  const base = getBaseParametric('peony_rose_v4', {
     uSegs: 8,
-    vSegs: 115,
+    vSegs: 118,
     thetaStart: 0.0,
-    thetaEnd: 14.5 * Math.PI,
-    petalFreq: 3.55,
-    openRate: 8.8,
+    thetaEnd: 15 * Math.PI,
+    petalFreq: 3.6,
+    openRate: 9.0,
     cupFactor: 1.95,
     cupOffset: 1.27,
-    ruffleAmp: 0.018,
+    ruffleAmp: 0.02,
     heightScale: 0.86,
     radiusScale: 0.37,
   });
 
-  const geo = tintSpiralGeometry(base, { inner, main, outer, tipBoost: 1.06, centerShadow: 0.84 });
+  const geo = tintSpiralGeometry(base, { inner, main, outer, tipBoost: 1.07, centerShadow: 0.88 });
   const group = new THREE.Group();
   const blossom = new THREE.Mesh(geo, SHARED_PETAL_MAT);
+  blossom.castShadow = true;
+  blossom.receiveShadow = true;
   group.add(blossom);
-  group.add(buildHeartBudMesh(0.095, 0.13, inner));
+  group.add(buildHeartBudMesh(0.095, 0.15, inner));
   group.add(buildCalyxMesh(0.09, -0.07, '#588a4e'));
   group.scale.setScalar(scale);
   return group;
 }
 
-// ================= 3. PEONY (Plump rounded ruffled cloud with raspberry outer edge — Hero of №1!) =================
+// ================= 3. PEONY (Lush Sarah Bernhardt ruffled cloud + raspberry outer edge) =================
 export function buildPeony({ main = '#fad0df', inner = '#eb95b4', outer = '#ffeaf2', accent = '#c4245a', scale = 1, rand = Math.random } = {}) {
   const group = new THREE.Group();
 
-  // Inner ruffled blush cloud (continuous silky spiral core!)
-  const coreBase = getBaseParametric('peony_core_spiral_v2', {
+  const coreBase = getBaseParametric('peony_core_v4', {
     uSegs: 8,
-    vSegs: 120,
+    vSegs: 125,
     thetaStart: 0.0,
-    thetaEnd: 16 * Math.PI,
-    petalFreq: 2.85,
-    openRate: 10.5,
-    cupFactor: 2.05,
+    thetaEnd: 17 * Math.PI,
+    petalFreq: 2.9,
+    openRate: 11.2,
+    cupFactor: 2.08,
     cupOffset: 1.30,
-    ruffleAmp: 0.048,
-    heightScale: 0.94,
-    radiusScale: 0.38,
+    ruffleAmp: 0.052,
+    heightScale: 0.96,
+    radiusScale: 0.39,
   });
-  const coreGeo = tintSpiralGeometry(coreBase, { inner, main, outer, tipBoost: 1.06, centerShadow: 0.85 });
+  const coreGeo = tintSpiralGeometry(coreBase, { inner, main, outer, tipBoost: 1.07, centerShadow: 0.88 });
   const coreMesh = new THREE.Mesh(coreGeo, SHARED_PETAL_MAT);
   coreMesh.position.y = 0.02;
+  coreMesh.castShadow = true;
+  coreMesh.receiveShadow = true;
   group.add(coreMesh);
-  group.add(buildHeartBudMesh(0.11, 0.17, inner));
+  group.add(buildHeartBudMesh(0.11, 0.18, inner));
 
-  // Broad rounded cupped pale-pink outer bowl petals + subtle raspberry outer base guard petals
   const acc = new GeometryAccumulator();
-  const bowlPetal = getRoundedPetal('peony_bowl_v2', {
-    width: 0.44,
-    length: 0.46,
-    cup: 0.18,
+  const bowlPetal = getRoundedPetal('peony_bowl_v4', {
+    width: 0.45,
+    length: 0.47,
+    cup: 0.19,
     curl: -0.02,
-    ruffle: 0.028,
+    ruffle: 0.03,
     roundCap: 0.62,
-    baseShade: 0.82,
-    tipShade: 1.05,
+    baseShade: 0.84,
+    tipShade: 1.06,
     segW: 6,
     segL: 7,
   });
 
-  const nOuter = 10;
+  const nOuter = 11;
   for (let i = 0; i < nOuter; i++) {
-    const ang = (i / nOuter) * Math.PI * 2 + (rand() - 0.5) * 0.14;
+    const ang = (i / nOuter) * Math.PI * 2 + (rand() - 0.5) * 0.12;
     const isRaspberry = i === 1 || i === 5;
     const r = 0.15;
     acc.add(bowlPetal, {
-      pos: [Math.cos(ang) * r, isRaspberry ? -0.06 : -0.02, Math.sin(ang) * r],
-      rot: [isRaspberry ? 0.86 : 0.64 + rand() * 0.14, -ang + Math.PI / 2, 0],
-      scale: isRaspberry ? 0.84 : 0.98,
+      pos: [Math.cos(ang) * r, isRaspberry ? -0.05 : -0.01, Math.sin(ang) * r],
+      rot: [isRaspberry ? 0.84 : 0.62 + rand() * 0.14, -ang + Math.PI / 2, 0],
+      scale: isRaspberry ? 0.86 : 1.0,
       color: isRaspberry ? accent : main,
     });
   }
 
-  group.add(new THREE.Mesh(acc.build(), SHARED_PETAL_MAT));
+  const outerMesh = new THREE.Mesh(acc.build(), SHARED_PETAL_MAT);
+  outerMesh.castShadow = true;
+  outerMesh.receiveShadow = true;
+  group.add(outerMesh);
   group.add(buildCalyxMesh(0.12, -0.08, '#4a7a42'));
   group.scale.setScalar(scale);
   return group;
 }
 
-// ================= 4. MATTHIOLA (Delicate white rounded 4-petal spire + soft sage buds on top) =================
+// ================= 4. MATTHIOLA (White veined star-floret spire + sage buds) =================
 export function buildMatthiola({ main = '#ffffff', budColor = '#93bd76', scale = 1, rand = Math.random } = {}) {
   const acc = new GeometryAccumulator();
-  const fPetal = getRoundedPetal('mat_petal', {
-    width: 0.11,
-    length: 0.14,
-    cup: 0.02,
-    curl: 0.03,
+  const fPetal = getRoundedPetal('mat_petal_v4', {
+    width: 0.115,
+    length: 0.145,
+    cup: 0.022,
+    curl: 0.032,
     ruffle: 0.008,
     roundCap: 0.58,
-    baseShade: 0.78,
+    baseShade: 0.82,
     tipShade: 1.06,
     segW: 4,
     segL: 4,
   });
 
-  // Slender green stalk
-  acc.add(getCylinder('mat_stalk_v3', 0.016, 0.026, 1.15, 6), { pos: [0, 0.56, 0], color: '#5c8c4c' });
+  acc.add(getCylinder('mat_stalk_v4', 0.016, 0.026, 1.15, 6), { pos: [0, 0.56, 0], color: '#5c8c4c' });
 
-  // Delicate spiral of crisp white 4-petal star florets along lower 72%
   for (let i = 0; i < 16; i++) {
     const t = i / 15;
     const y = 0.10 + t * 0.72;
-    const ang = i * 2.35 + (rand() - 0.5) * 0.2;
+    const ang = i * 2.35 + (rand() - 0.5) * 0.18;
     const r = 0.055 + (1 - t) * 0.075;
     const sc = 0.78 + (1 - t) * 0.36;
     const fx = Math.cos(ang) * r;
@@ -538,8 +632,7 @@ export function buildMatthiola({ main = '#ffffff', budColor = '#93bd76', scale =
     }
   }
 
-  // Small delicate oval sage-green buds clustered neatly at apex
-  const budGeo = getSphere('mat_bud_v3', 0.036, 7, 6);
+  const budGeo = getSphere('mat_bud_v4', 0.036, 7, 6);
   for (let i = 0; i < 9; i++) {
     const t = i / 8;
     const ang = i * 2.4;
@@ -552,22 +645,23 @@ export function buildMatthiola({ main = '#ffffff', budColor = '#93bd76', scale =
   }
 
   const mesh = new THREE.Mesh(acc.build(), SHARED_PETAL_MAT);
+  mesh.castShadow = true;
   mesh.scale.setScalar(scale);
   return mesh;
 }
 
-// ================= 5. TULIP (Smooth rounded silky chalice) =================
+// ================= 5. TULIP (Plump silky overlapping chalice + tulip leaves) =================
 export function buildTulip({ main = '#f8aec4', inner = '#de6d90', scale = 1, rand = Math.random } = {}) {
   const acc = new GeometryAccumulator();
-  const pGeo = getRoundedPetal('tul_v3', {
-    width: 0.34,
+  const pGeo = getRoundedPetal('tul_v4', {
+    width: 0.38,
     length: 0.68,
-    cup: 0.18,
-    curl: -0.09,
+    cup: 0.22,
+    curl: -0.13,
     ruffle: 0.005,
-    roundCap: 0.68,
-    baseShade: 0.65,
-    tipShade: 1.05,
+    roundCap: 0.64,
+    baseShade: 0.72,
+    tipShade: 1.06,
     segW: 6,
     segL: 7,
   });
@@ -575,77 +669,84 @@ export function buildTulip({ main = '#f8aec4', inner = '#de6d90', scale = 1, ran
   for (let i = 0; i < 6; i++) {
     const isInner = i < 3;
     const ang = ((i % 3) / 3) * Math.PI * 2 + (isInner ? 0 : Math.PI / 3) + (rand() - 0.5) * 0.05;
-    const r = isInner ? 0.08 : 0.11;
+    const r = isInner ? 0.075 : 0.105;
     acc.add(pGeo, {
-      pos: [Math.cos(ang) * r, 0, Math.sin(ang) * r],
-      rot: [isInner ? 0.16 : 0.28, -ang + Math.PI / 2, 0],
+      pos: [Math.cos(ang) * r, -0.02, Math.sin(ang) * r],
+      rot: [isInner ? 0.14 : 0.26, -ang + Math.PI / 2, 0],
       scale: isInner ? 0.94 : 1.0,
       color: isInner ? inner : main,
     });
   }
 
+  // Soft stamen center tucked inside chalice
+  acc.add(getSphere('tul_heart', 0.06, 7, 5), { pos: [0, 0.16, 0], scale: [1, 1.3, 1], color: '#f3d57a' });
+
   const mesh = new THREE.Mesh(acc.build(), SHARED_PETAL_MAT);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   mesh.scale.setScalar(scale);
   return mesh;
 }
 
-// ================= 6. DAISY / CHAMOMILE (Bright golden sun disc + 14 rounded white petals) =================
+// ================= 6. DAISY / CHAMOMILE (Textured golden disc + 18 crisp ray petals) =================
 export function buildDaisy({ main = '#ffffff', center = '#f8c33c', scale = 1, rand = Math.random } = {}) {
   const acc = new GeometryAccumulator();
-  acc.add(getSphere('dai_disc_v3', 0.14, 10, 7), { pos: [0, 0.06, 0], scale: [1, 0.55, 1], color: center });
+  acc.add(getSphere('dai_disc_v4', 0.145, 12, 8), { pos: [0, 0.06, 0], scale: [1, 0.52, 1], color: center });
 
-  const pGeo = getRoundedPetal('dai_v3', {
-    width: 0.11,
+  const pGeo = getRoundedPetal('dai_v4', {
+    width: 0.105,
     length: 0.42,
     cup: 0.015,
-    curl: 0.06,
+    curl: 0.07,
     ruffle: 0,
     roundCap: 0.72,
-    baseShade: 0.82,
-    tipShade: 1.05,
+    baseShade: 0.86,
+    tipShade: 1.06,
     segW: 4,
     segL: 5,
   });
 
-  const n = 14;
+  const n = 18;
   for (let i = 0; i < n; i++) {
-    const ang = (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.03;
+    const ang = (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.04;
     acc.add(pGeo, {
       pos: [Math.cos(ang) * 0.11, 0.05, Math.sin(ang) * 0.11],
-      rot: [1.36 + (i % 2) * 0.06, -ang + Math.PI / 2, 0],
+      rot: [1.34 + (i % 2) * 0.08 + (rand() - 0.5) * 0.05, -ang + Math.PI / 2, 0],
+      scale: 0.94 + rand() * 0.12,
       color: main,
     });
   }
 
   const mesh = new THREE.Mesh(acc.build(), SHARED_PETAL_MAT);
+  mesh.castShadow = true;
   mesh.scale.setScalar(scale);
   return mesh;
 }
 
-// ================= 7. HYDRANGEA (Plump cloud of rounded 4-petal star florets) =================
-export function buildHydrangea({ main = '#ccb7f2', outer = '#efe8ff', scale = 1, rand = Math.random } = {}) {
+// ================= 7. HYDRANGEA (Plump dome of 32 overlapping veined florets) =================
+export function buildHydrangea({ main = '#cdb9f2', outer = '#f1ebff', scale = 1, rand = Math.random } = {}) {
   const acc = new GeometryAccumulator();
-  const fGeo = getRoundedPetal('hyd_v3', {
+  const fGeo = getRoundedPetal('hyd_v4', {
     width: 0.15,
     length: 0.17,
-    cup: 0.025,
+    cup: 0.028,
     curl: 0.02,
-    ruffle: 0.006,
+    ruffle: 0.008,
     roundCap: 0.58,
-    baseShade: 0.65,
+    baseShade: 0.72,
     tipShade: 1.06,
     segW: 4,
     segL: 4,
   });
 
-  acc.add(getSphere('hyd_core_v3', 0.22, 8, 6), { pos: [0, 0.14, 0], color: '#7a63ad' });
+  acc.add(getSphere('hyd_core_v4', 0.23, 8, 6), { pos: [0, 0.15, 0], color: '#8872ba' });
 
-  const count = 24;
+  const count = 32;
   const dummy = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
-    const phi = Math.acos(1 - ((i + 0.5) / count) * 1.12);
+    const phi = Math.acos(1 - ((i + 0.5) / count) * 1.15);
     const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-    const rad = 0.34 + (rand() - 0.5) * 0.04;
+    const rad = 0.35 + (rand() - 0.5) * 0.04;
     const x = Math.sin(phi) * Math.cos(theta) * rad;
     const y = Math.cos(phi) * rad * 0.85 + 0.14;
     const z = Math.sin(phi) * Math.sin(theta) * rad;
@@ -664,6 +765,8 @@ export function buildHydrangea({ main = '#ccb7f2', outer = '#efe8ff', scale = 1,
   }
 
   const mesh = new THREE.Mesh(acc.build(), SHARED_PETAL_MAT);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   mesh.scale.setScalar(scale);
   return mesh;
 }
@@ -671,17 +774,17 @@ export function buildHydrangea({ main = '#ccb7f2', outer = '#efe8ff', scale = 1,
 // ================= 8. EUCALYPTUS SPRIG (Graceful round silver-green coin leaves) =================
 export function buildEucalyptus({ scale = 1, rand = Math.random } = {}) {
   const acc = new GeometryAccumulator();
-  acc.add(getCylinder('euc_stem_v3', 0.014, 0.022, 1.25, 5), { pos: [0, 0.62, 0], color: '#517d5a' });
+  acc.add(getCylinder('euc_stem_v4', 0.014, 0.022, 1.25, 5), { pos: [0, 0.62, 0], color: '#517d5a' });
 
-  const leafGeo = getRoundedPetal('euc_coin', {
-    width: 0.20,
-    length: 0.22,
+  const leafGeo = getRoundedPetal('euc_coin_v4', {
+    width: 0.21,
+    length: 0.23,
     cup: 0.02,
     curl: 0.01,
     ruffle: 0,
     roundCap: 0.50,
-    baseShade: 0.76,
-    tipShade: 1.04,
+    baseShade: 0.78,
+    tipShade: 1.05,
     segW: 4,
     segL: 4,
   });
@@ -701,29 +804,51 @@ export function buildEucalyptus({ scale = 1, rand = Math.random } = {}) {
   }
 
   const mesh = new THREE.Mesh(acc.build(), SHARED_STEM_MAT);
+  mesh.castShadow = true;
   mesh.scale.setScalar(scale);
   return mesh;
 }
 
-// ================= MERGED STEMS + BOTANICAL LEAVES =================
-export function buildStemsAndLeaves(stemSpecs, { addLeaves = true, rand = Math.random } = {}) {
+// ================= MERGED STEMS + BOTANICAL LEAVES (VASE-NECK AWARE — ZERO POKE-THROUGH!) =================
+export function buildStemsAndLeaves(
+  stemSpecs,
+  { addLeaves = true, rand = Math.random, neckPinchY = null, neckPinchRadius = null } = {}
+) {
   const acc = new GeometryAccumulator();
-  const leafGeo = getCachedLeaf('stem_leaf_v3', { width: 0.22, length: 0.58, arch: 0.12 });
+  const leafGeo = getCachedLeaf('stem_leaf_v4', { width: 0.22, length: 0.58, arch: 0.12 });
 
   for (const sp of stemSpecs) {
     const { start, end, color = '#4d8245', leafCount = 1 } = sp;
-    const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
-    mid.x *= 0.82;
-    mid.z *= 0.82;
-    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-    const tubeGeo = new THREE.TubeGeometry(curve, 8, 0.028, 6, false);
+    let curve;
+
+    if (neckPinchY !== null && neckPinchRadius !== null) {
+      // Route stem physically through the vase mouth so ZERO stems ever clip through ceramic/glass walls!
+      const horizR = Math.hypot(end.x, end.z) || 0.001;
+      const maxNeckR = Math.max(0.10, neckPinchRadius * 0.78);
+      const scaleNeck = Math.min(1, maxNeckR / horizR);
+      const neckPt = new THREE.Vector3(end.x * scaleNeck, neckPinchY, end.z * scaleNeck);
+
+      const maxBotR = Math.max(0.08, neckPinchRadius * 0.62);
+      const botScale = Math.min(1, maxBotR / Math.max(0.001, Math.hypot(start.x, start.z)));
+      const safeStart = new THREE.Vector3(start.x * botScale, start.y, start.z * botScale);
+
+      const upperMid = new THREE.Vector3().lerpVectors(neckPt, end, 0.55);
+      curve = new THREE.CatmullRomCurve3([safeStart, neckPt, upperMid, end]);
+    } else {
+      const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+      mid.x *= 0.80;
+      mid.z *= 0.80;
+      curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+    }
+
+    const tubeGeo = new THREE.TubeGeometry(curve, 9, 0.025, 5, false);
     acc.add(tubeGeo, { color });
     tubeGeo.dispose();
 
     if (addLeaves && leafCount > 0) {
       for (let k = 0; k < leafCount; k++) {
-        const t = 0.48 + k * 0.18 + (rand() - 0.5) * 0.06;
-        const pt = curve.getPoint(Math.min(0.80, Math.max(0.32, t)));
+        const t = neckPinchY !== null ? (0.68 + k * 0.12) : (0.48 + k * 0.18 + (rand() - 0.5) * 0.06);
+        const pt = curve.getPoint(Math.min(0.84, Math.max(0.35, t)));
         const outAng = Math.atan2(end.z, end.x) + (k % 2 === 0 ? 0.55 : -0.55);
         acc.add(leafGeo, {
           pos: [pt.x, pt.y, pt.z],
@@ -735,7 +860,9 @@ export function buildStemsAndLeaves(stemSpecs, { addLeaves = true, rand = Math.r
     }
   }
 
-  return new THREE.Mesh(acc.build(), SHARED_STEM_MAT);
+  const mesh = new THREE.Mesh(acc.build(), SHARED_STEM_MAT);
+  mesh.castShadow = true;
+  return mesh;
 }
 
 // ================= CLEAN ARCHITECTURAL FLORIST WRAPPING =================
@@ -768,7 +895,6 @@ export function buildWrapping({
       const t = Math.max(0, Math.min(1, (y + h / 2) / h));
       const ang = Math.atan2(z, x);
 
-      // Front is +Z (sin(ang) > 0) -> dips cleanly below blooms; Back (-Z) rises softly as paper fan!
       const frontFactor = openFront ? Math.sin(ang) : 0;
       const heightShift = (-frontFactor * backLift) * Math.pow(t, 1.3);
 
@@ -782,16 +908,20 @@ export function buildWrapping({
     }
 
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshPhysicalMaterial({
       color: colorHex,
-      roughness: isTranslucent ? 0.38 : 0.72,
-      metalness: 0.02,
+      roughness: isTranslucent ? 0.36 : 0.72,
+      metalness: 0.01,
+      sheen: 0.25,
       transparent: opacity < 1,
       opacity,
       side: THREE.DoubleSide,
       depthWrite: opacity > 0.85,
     });
-    return new THREE.Mesh(geo, mat);
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = !isTranslucent;
+    m.receiveShadow = true;
+    return m;
   }
 
   g.add(createCollar(radius * 1.08, 0.22, coneH, waistY, 6, style.outer, style.opacity, openFront ? 0.56 : 0.10));
@@ -804,15 +934,14 @@ export function buildWrapping({
     g.add(createCollar(radius * 0.98, 0.19, coneH * 0.88, waistY + 0.06, 9, style.inner, Math.min(0.92, style.opacity + 0.12), openFront ? 0.30 : 0.04));
   }
 
-  // Lower flared skirt below the ribbon tie
   const skirtH = 0.76;
   g.add(createCollar(0.22, 0.52, skirtH, waistY - skirtH, 5, style.outer, style.opacity, 0));
 
-  // Satin ribbon band + bow + flowing tails
-  const ribMat = new THREE.MeshStandardMaterial({
+  const ribMat = new THREE.MeshPhysicalMaterial({
     color: ribbonHex || style.ribbon || '#f8f3eb',
-    roughness: 0.34,
-    metalness: 0.06,
+    roughness: 0.30,
+    metalness: 0.04,
+    sheen: 0.6,
     side: THREE.DoubleSide,
   });
 
@@ -846,57 +975,59 @@ export function buildWrapping({
   return g;
 }
 
-// ================= PROCEDURAL 3D VASE BUILDER (LATHE + MORPH) =================
+// ================= PROCEDURAL STUDIO 3D VASE BUILDER (GLAZED CERAMIC & CRYSTAL GLASS) =================
 export const VASE_PRESETS = {
   none: { name: 'Без вазы' },
-  ceramic_round: { name: 'Кувшин', neck: 0.42, belly: 0.92, height: 0.50, fluted: 0, wave: 0 },
-  cylinder_glass: { name: 'Цилиндр', neck: 0.70, belly: 0.54, height: 0.76, fluted: 0, wave: 0 },
-  fluted: { name: 'Рифлёная', neck: 0.56, belly: 0.78, height: 0.62, fluted: 14, wave: 0 },
-  amphora: { name: 'Амфора', neck: 0.36, belly: 0.84, height: 0.72, fluted: 0, wave: 0 },
-  wave: { name: 'Волна', neck: 0.60, belly: 0.72, height: 0.65, fluted: 0, wave: 1 },
+  ceramic_round: { name: 'Кувшин', neck: 0.42, belly: 0.88, height: 0.52, fluted: 0, wave: 0 },
+  cylinder_glass: { name: 'Цилиндр', neck: 0.68, belly: 0.52, height: 0.72, fluted: 0, wave: 0 },
+  fluted: { name: 'Рифлёная', neck: 0.54, belly: 0.78, height: 0.60, fluted: 16, wave: 0 },
+  amphora: { name: 'Амфора', neck: 0.38, belly: 0.86, height: 0.68, fluted: 0, wave: 0 },
+  wave: { name: 'Волна', neck: 0.58, belly: 0.72, height: 0.62, fluted: 0, wave: 1 },
 };
 
 export function buildVase({
   preset = 'ceramic_round',
-  neck = 0.5,
-  belly = 0.7,
-  height = 0.6,
+  neck = 0.48,
+  belly = 0.75,
+  height = 0.58,
   materialId = 'milk_ceramic',
 } = {}) {
   if (preset === 'none') return { group: null, topY: 0, neckRadius: 0.5, totalHeight: 0 };
 
   const spec = VASE_PRESETS[preset] || VASE_PRESETS.ceramic_round;
-  const h = 1.55 + height * 1.45;
-  const rBase = 0.48 + belly * 0.34;
-  const rBelly = 0.58 + belly * 0.68;
-  const rNeck = 0.28 + neck * 0.58;
-  const rRim = rNeck * (preset === 'amphora' ? 1.18 : 1.05);
+  const h = 1.65 + height * 1.25;
+  const rBase = 0.46 + belly * 0.30;
+  const rBelly = 0.56 + belly * 0.62;
+  const rNeck = 0.30 + neck * 0.52;
+  const rRim = rNeck * (preset === 'amphora' ? 1.18 : 1.06);
 
   const pts = [];
-  const steps = 26;
+  const steps = 28;
   pts.push(new THREE.Vector2(0.001, 0));
-  pts.push(new THREE.Vector2(rBase * 0.92, 0.02));
+  pts.push(new THREE.Vector2(rBase * 0.90, 0.02));
+  pts.push(new THREE.Vector2(rBase, 0.07));
 
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const y = 0.04 + t * (h - 0.04);
+    const y = 0.08 + t * (h - 0.08);
     let r;
     if (preset === 'cylinder_glass') {
-      r = THREE.MathUtils.lerp(rBase, rNeck, t) + Math.sin(t * Math.PI) * (belly - 0.5) * 0.35;
+      r = THREE.MathUtils.lerp(rBase, rNeck, t) + Math.sin(t * Math.PI) * (belly - 0.5) * 0.28;
     } else if (preset === 'wave') {
-      r = THREE.MathUtils.lerp(rBase, rRim, t) + Math.sin(t * Math.PI * 2.5) * (0.14 + belly * 0.16);
+      r = THREE.MathUtils.lerp(rBase, rRim, t) + Math.sin(t * Math.PI * 2.5) * (0.12 + belly * 0.15);
     } else {
       const bellyCurve = Math.sin(Math.pow(t, 0.72) * Math.PI);
       const neckPinch = Math.exp(-Math.pow((t - 0.82) / 0.16, 2));
-      r = THREE.MathUtils.lerp(rBase, rRim, t) + bellyCurve * (rBelly - rBase) * 0.85 - neckPinch * (rBelly - rNeck) * 0.55;
+      r = THREE.MathUtils.lerp(rBase, rRim, t) + bellyCurve * (rBelly - rBase) * 0.84 - neckPinch * (rBelly - rNeck) * 0.54;
     }
-    pts.push(new THREE.Vector2(Math.max(0.18, r), y));
+    pts.push(new THREE.Vector2(Math.max(0.20, r), y));
   }
 
-  pts.push(new THREE.Vector2(Math.max(0.14, rRim - 0.06), h));
-  pts.push(new THREE.Vector2(Math.max(0.12, rRim - 0.08), h - 0.16));
+  // Smooth lip rolling inside the mouth
+  pts.push(new THREE.Vector2(Math.max(0.16, rRim - 0.05), h + 0.02));
+  pts.push(new THREE.Vector2(Math.max(0.14, rRim - 0.09), h - 0.18));
 
-  const radialSegs = spec.fluted ? 52 : 36;
+  const radialSegs = spec.fluted ? 64 : 44;
   const geo = new THREE.LatheGeometry(pts, radialSegs);
 
   if (spec.fluted) {
@@ -907,7 +1038,7 @@ export function buildVase({
       const z = pos.getZ(i);
       const ang = Math.atan2(z, x);
       const t = Math.min(1, Math.max(0, y / h));
-      const rib = 1 + Math.sin(ang * spec.fluted) * 0.045 * Math.sin(t * Math.PI);
+      const rib = 1 + Math.sin(ang * spec.fluted) * 0.048 * Math.sin(t * Math.PI);
       pos.setXYZ(i, x * rib, y, z * rib);
     }
     geo.computeVertexNormals();
@@ -918,30 +1049,52 @@ export function buildVase({
     color: new THREE.Color(mDef.color),
     roughness: mDef.roughness,
     metalness: mDef.metalness,
+    clearcoat: mDef.clearcoat ?? 0.3,
+    clearcoatRoughness: mDef.clearcoatRoughness ?? 0.25,
     transmission: mDef.transmission || 0,
-    thickness: mDef.transmission ? 0.35 : 0,
-    ior: 1.46,
+    thickness: mDef.transmission ? 0.55 : 0,
+    ior: 1.48,
     transparent: !!mDef.transparent,
     opacity: mDef.opacity ?? 1,
+    depthWrite: !mDef.transparent,
     side: THREE.DoubleSide,
   });
 
   const group = new THREE.Group();
-  group.add(new THREE.Mesh(geo, mat));
+  const vaseMesh = new THREE.Mesh(geo, mat);
+  vaseMesh.castShadow = !mDef.transparent;
+  vaseMesh.receiveShadow = true;
+  group.add(vaseMesh);
 
+  // Realistic translucent water column + delicate glistening meniscus ring inside glass vases
   if (mDef.transparent) {
-    const waterGeo = new THREE.CircleGeometry(rBelly * 0.72, 24);
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: '#cbe2ea',
-      transparent: true,
-      opacity: 0.26,
-      roughness: 0.1,
-      side: THREE.DoubleSide,
-    });
-    const water = new THREE.Mesh(waterGeo, waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = h * 0.45;
-    group.add(water);
+    const waterH = h * 0.48;
+    const waterR = Math.min(rBelly, rBase * 0.96) * 0.86;
+    const waterCol = new THREE.Mesh(
+      new THREE.CylinderGeometry(waterR, waterR * 0.96, waterH - 0.08, 32, 1, false),
+      new THREE.MeshPhysicalMaterial({
+        color: '#cce6f0',
+        transparent: true,
+        opacity: 0.15,
+        roughness: 0.05,
+        clearcoat: 1.0,
+        depthWrite: false,
+      })
+    );
+    waterCol.position.y = 0.08 + (waterH - 0.08) * 0.5;
+    group.add(waterCol);
+
+    const meniscus = new THREE.Mesh(
+      new THREE.TorusGeometry(waterR * 0.99, 0.012, 8, 36),
+      new THREE.MeshBasicMaterial({
+        color: '#e8f5fa',
+        transparent: true,
+        opacity: 0.48,
+      })
+    );
+    meniscus.rotation.x = Math.PI / 2;
+    meniscus.position.y = waterH;
+    group.add(meniscus);
   }
 
   return { group, topY: h, neckRadius: rNeck, totalHeight: h };
