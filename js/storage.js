@@ -3,15 +3,40 @@ import { OFFICIAL_BOUQUETS } from './presets.js';
 const STORAGE_KEY = 'bouquet_atelier_gallery_v3';
 const ADMIN_PIN = '1104';
 
-const REMOTE_CONFIG = {
-  endpoint: '',
-  apiKey: '',
-};
+// Firebase Realtime Database endpoint (europe-west1)
+const FIREBASE_COLLECTION_URL =
+  'https://flora-6a404-default-rtdb.europe-west1.firebasedatabase.app/flora/collection.json';
+
+function normalizeItems(list) {
+  const arr = Array.isArray(list) ? list.filter(Boolean) : Object.values(list || {}).filter(Boolean);
+  if (arr.length === 0) return structuredClone(OFFICIAL_BOUQUETS);
+
+  for (const off of OFFICIAL_BOUQUETS) {
+    const match = arr.find((x) => x.id === off.id);
+    if (match) {
+      if (!match.subtitle && !match.customTitle) match.subtitle = off.subtitle;
+      if (!match.vase) match.vase = structuredClone(off.vase);
+      if (match.dateLabel === undefined) match.dateLabel = off.dateLabel;
+      if (match.note === undefined) match.note = '';
+    }
+  }
+
+  for (const item of arr) {
+    if (!item.vase || item.vase.preset === 'none') {
+      item.vase = { preset: 'ceramic_round', neck: 0.44, belly: 0.84, height: 0.56, materialId: 'milk_ceramic' };
+    }
+    if (item.note === undefined) item.note = '';
+    if (!item.dateLabel) item.dateLabel = formatRuMonthYear(item.createdAt);
+  }
+  return arr;
+}
 
 export class GalleryStore {
   constructor() {
     this.items = this.loadLocal();
     this.isAdmin = new URLSearchParams(window.location.search).has('admin');
+    this.lastUpdatedAt = 0;
+    this._pushTimer = null;
   }
 
   loadLocal() {
@@ -20,49 +45,55 @@ export class GalleryStore {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length >= 1) {
-          // Ensure official items receive default vases/subtitles/dates without losing user edits or №3+
-          for (const off of OFFICIAL_BOUQUETS) {
-            const match = parsed.find((x) => x.id === off.id);
-            if (match) {
-              if (!match.subtitle && !match.customTitle) match.subtitle = off.subtitle;
-              if (!match.vase) match.vase = structuredClone(off.vase);
-              if (match.dateLabel === undefined) match.dateLabel = off.dateLabel;
-              if (match.note === undefined) match.note = '';
-            }
-          }
-          // Guarantee every custom bouquet also has a default vase for the 3D shelf
-          for (const item of parsed) {
-            if (!item.vase || item.vase.preset === 'none') {
-              item.vase = { preset: 'ceramic_round', neck: 0.44, belly: 0.84, height: 0.56, materialId: 'milk_ceramic' };
-            }
-            if (item.note === undefined) item.note = '';
-            if (!item.dateLabel) item.dateLabel = formatRuMonthYear(item.createdAt);
-          }
-          return parsed;
+          return normalizeItems(parsed);
         }
       }
     } catch {}
     return structuredClone(OFFICIAL_BOUQUETS);
   }
 
-  saveLocal() {
+  saveLocal({ immediateRemote = false } = {}) {
+    this.lastUpdatedAt = Date.now();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.items));
     } catch {}
-    this.pushRemote().catch(() => {});
+    this.schedulePushRemote(immediateRemote ? 0 : 450);
+  }
+
+  schedulePushRemote(delayMs = 450) {
+    clearTimeout(this._pushTimer);
+    if (delayMs <= 0) {
+      this.pushRemote().catch(() => {});
+      return;
+    }
+    this._pushTimer = setTimeout(() => {
+      this.pushRemote().catch(() => {});
+    }, delayMs);
   }
 
   async syncFromRemote() {
-    if (!REMOTE_CONFIG.endpoint) return false;
+    if (!FIREBASE_COLLECTION_URL) return false;
     try {
-      const res = await fetch(REMOTE_CONFIG.endpoint, {
-        headers: REMOTE_CONFIG.apiKey ? { Authorization: `Bearer ${REMOTE_CONFIG.apiKey}` } : {},
-      });
+      const res = await fetch(`${FIREBASE_COLLECTION_URL}?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) return false;
-      const remoteItems = await res.json();
-      if (Array.isArray(remoteItems) && remoteItems.length >= 1) {
+      const payload = await res.json();
+
+      // First-ever load on empty DB -> seed initial №1 & №2 cleanly
+      if (!payload || !payload.items) {
+        await this.pushRemote();
+        return false;
+      }
+
+      const remoteItems = normalizeItems(payload.items);
+      const prevJson = JSON.stringify(this.items);
+      const nextJson = JSON.stringify(remoteItems);
+
+      if (nextJson !== prevJson) {
         this.items = remoteItems;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.items));
+        this.lastUpdatedAt = Number(payload.updatedAt) || Date.now();
+        try {
+          localStorage.setItem(STORAGE_KEY, nextJson);
+        } catch {}
         return true;
       }
     } catch {}
@@ -70,15 +101,35 @@ export class GalleryStore {
   }
 
   async pushRemote() {
-    if (!REMOTE_CONFIG.endpoint) return;
-    await fetch(REMOTE_CONFIG.endpoint, {
+    if (!FIREBASE_COLLECTION_URL || !this.items.length) return false;
+    // Build clean JSON-safe items matching RTDB validation rules
+    const cleanItems = this.items.map((item) => ({
+      id: String(item.id || `b-${Date.now()}`).slice(0, 64),
+      number: String(item.number || '№1').slice(0, 32),
+      customTitle: !!item.customTitle,
+      official: !!item.official,
+      presetType: item.presetType || null,
+      subtitle: String(item.subtitle || '').slice(0, 60),
+      dateLabel: String(item.dateLabel || '').slice(0, 40),
+      note: String(item.note || '').slice(0, 320),
+      wrap: item.wrap || 'vellum',
+      ribbon: item.ribbon || '#f5efe6',
+      palette: item.palette || 'blush',
+      seed: Number(item.seed) || 101,
+      counts: item.counts || {},
+      vase: item.vase || { preset: 'ceramic_round', neck: 0.44, belly: 0.84, height: 0.56, materialId: 'milk_ceramic' },
+      createdAt: item.createdAt || new Date().toISOString(),
+    }));
+
+    const res = await fetch(FIREBASE_COLLECTION_URL, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(REMOTE_CONFIG.apiKey ? { Authorization: `Bearer ${REMOTE_CONFIG.apiKey}` } : {}),
-      },
-      body: JSON.stringify(this.items),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: cleanItems,
+        updatedAt: Date.now(),
+      }),
     });
+    return res.ok;
   }
 
   getAll() {
@@ -127,17 +178,17 @@ export class GalleryStore {
     };
     this.items.push(entry);
     this.renumberCustom();
-    this.saveLocal();
+    this.saveLocal({ immediateRemote: true });
     return entry;
   }
 
-  updateBouquet(id, patch) {
+  updateBouquet(id, patch, { immediate = false } = {}) {
     const item = this.items.find((b) => b.id === id);
     if (!item) return null;
     Object.assign(item, patch);
     if (patch.counts) item.counts = { ...patch.counts };
     if (patch.vase) item.vase = { ...patch.vase };
-    this.saveLocal();
+    this.saveLocal({ immediateRemote: immediate });
     return item;
   }
 
@@ -147,7 +198,7 @@ export class GalleryStore {
     if (this.items[idx].official && !this.isAdmin) return false;
     this.items.splice(idx, 1);
     this.renumberCustom();
-    this.saveLocal();
+    this.saveLocal({ immediateRemote: true });
     return true;
   }
 
@@ -156,13 +207,13 @@ export class GalleryStore {
     if (!item || !newLabel.trim()) return false;
     item.number = newLabel.trim().slice(0, 24);
     item.customTitle = true;
-    this.saveLocal();
+    this.saveLocal({ immediateRemote: true });
     return true;
   }
 
   resetToOfficial() {
     this.items = structuredClone(OFFICIAL_BOUQUETS);
-    this.saveLocal();
+    this.saveLocal({ immediateRemote: true });
   }
 
   exportJSON() {
@@ -174,8 +225,8 @@ export class GalleryStore {
     if (!Array.isArray(parsed) || parsed.length === 0) {
       throw new Error('Некорректный формат галереи');
     }
-    this.items = parsed;
-    this.saveLocal();
+    this.items = normalizeItems(parsed);
+    this.saveLocal({ immediateRemote: true });
     return true;
   }
 

@@ -947,7 +947,7 @@ saveBouquetBtn.addEventListener('click', () => {
       ribbon: appState.bouquet.ribbon,
       seed: appState.bouquet.seed,
       vase: appState.bouquet.vase,
-    });
+    }, { immediate: true });
     closeDrawer();
     showToast('Сохранено на полке');
   }
@@ -1057,7 +1057,7 @@ document.getElementById('saveMemoryBtn').addEventListener('click', () => {
       subtitle: appState.bouquet.subtitle,
       dateLabel: appState.bouquet.dateLabel,
       note: appState.bouquet.note,
-    });
+    }, { immediate: true });
     showToast('Заметка сохранена');
   }
   updateFocusMeta();
@@ -1277,7 +1277,28 @@ if (bootParams.get('view') === 'closeup') {
 animate();
 
 store.syncFromRemote().then((updated) => {
-  if (updated && appState.sceneMode === 'shelf') {
-    rebuildShelf();
+  if (updated) {
+    if (appState.sceneMode === 'shelf') {
+      rebuildShelf();
+    } else if (!appState.isDraft && appState.activeId) {
+      const fresh = store.getById(appState.activeId);
+      if (fresh) {
+        appState.bouquet = structuredClone(fresh);
+        syncBuilderUI();
+        syncVaseUI();
+        syncMemoryUI();
+        rebuildCloseup({ refitCamera: false });
+      }
+    }
   }
+});
+
+// Auto-sync whenever returning to the browser tab (so newly gifted bouquets appear automatically!)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  store.syncFromRemote().then((updated) => {
+    if (updated && appState.sceneMode === 'shelf') {
+      rebuildShelf();
+    }
+  });
 });
