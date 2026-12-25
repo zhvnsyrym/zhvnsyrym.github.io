@@ -574,11 +574,24 @@ function renderShelfStrip() {
     const pill = document.createElement('button');
     pill.type = 'button';
     pill.className = 'shelf-pill';
-    pill.innerHTML = `
-      <span class="shelf-pill-num">${item.number}</span>
-      ${item.subtitle ? `<span class="shelf-pill-sub">${item.subtitle}</span>` : ''}
-      <span class="shelf-pill-del" title="Удалить">×</span>
-    `;
+
+    const numSpan = document.createElement('span');
+    numSpan.className = 'shelf-pill-num';
+    numSpan.textContent = item.number;
+    pill.appendChild(numSpan);
+
+    if (item.subtitle) {
+      const subSpan = document.createElement('span');
+      subSpan.className = 'shelf-pill-sub';
+      subSpan.textContent = item.subtitle;
+      pill.appendChild(subSpan);
+    }
+
+    const delSpan = document.createElement('span');
+    delSpan.className = 'shelf-pill-del';
+    delSpan.title = 'Удалить';
+    delSpan.textContent = '×';
+    pill.appendChild(delSpan);
 
     pill.addEventListener('click', (e) => {
       if (e.target.classList.contains('shelf-pill-del')) {
@@ -1191,8 +1204,8 @@ adminModal.addEventListener('click', (e) => {
   if (e.target === adminModal) adminModal.classList.remove('open');
 });
 
-document.getElementById('adminPinSubmit').addEventListener('click', () => {
-  if (store.verifyPin(adminPinInput.value)) {
+document.getElementById('adminPinSubmit').addEventListener('click', async () => {
+  if (await store.verifyPin(adminPinInput.value)) {
     adminModal.classList.remove('open');
     syncAdminUI();
     showToast('Админ-режим включён');

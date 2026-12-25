@@ -1,7 +1,9 @@
 import { OFFICIAL_BOUQUETS } from './presets.js';
 
 const STORAGE_KEY = 'bouquet_atelier_gallery_v3';
-const ADMIN_PIN = '1104';
+const ADMIN_SALT = 'flora-admin-salt-v1:';
+const ADMIN_PIN_HASH = '0ee3e4d59abbd97dd718ce21747cfd6f0d148e5a0b63dfe1b76c5d8760088a6f';
+const MAX_COLLECTION_ITEMS = 40;
 
 // Firebase Realtime Database endpoint (europe-west1)
 const FIREBASE_COLLECTION_URL =
@@ -102,24 +104,39 @@ export class GalleryStore {
 
   async pushRemote() {
     if (!FIREBASE_COLLECTION_URL || !this.items.length) return false;
-    // Build clean JSON-safe items matching RTDB validation rules
-    const cleanItems = this.items.map((item) => ({
-      id: String(item.id || `b-${Date.now()}`).slice(0, 64),
-      number: String(item.number || '№1').slice(0, 32),
-      customTitle: !!item.customTitle,
-      official: !!item.official,
-      presetType: item.presetType || null,
-      subtitle: String(item.subtitle || '').slice(0, 60),
-      dateLabel: String(item.dateLabel || '').slice(0, 40),
-      note: String(item.note || '').slice(0, 320),
-      wrap: item.wrap || 'vellum',
-      ribbon: item.ribbon || '#f5efe6',
-      palette: item.palette || 'blush',
-      seed: Number(item.seed) || 101,
-      counts: item.counts || {},
-      vase: item.vase || { preset: 'ceramic_round', neck: 0.44, belly: 0.84, height: 0.56, materialId: 'milk_ceramic' },
-      createdAt: item.createdAt || new Date().toISOString(),
-    }));
+    // Build clean JSON-safe items matching strict RTDB validation rules (max 40 bouquets)
+    const cleanItems = this.items.slice(0, MAX_COLLECTION_ITEMS).map((item) => {
+      const cleanCounts = {};
+      for (const [k, v] of Object.entries(item.counts || {})) {
+        const n = Math.max(0, Math.min(65, Math.round(Number(v) || 0)));
+        if (n > 0) cleanCounts[String(k).slice(0, 24)] = n;
+      }
+      const v = item.vase || {};
+      const entry = {
+        id: String(item.id || `b-${Date.now()}`).slice(0, 64),
+        number: String(item.number || '№1').slice(0, 32),
+        customTitle: !!item.customTitle,
+        official: !!item.official,
+        subtitle: String(item.subtitle || '').slice(0, 60),
+        dateLabel: String(item.dateLabel || '').slice(0, 40),
+        note: String(item.note || '').slice(0, 320),
+        wrap: String(item.wrap || 'vellum').slice(0, 24),
+        ribbon: String(item.ribbon || '#f5efe6').slice(0, 16),
+        palette: String(item.palette || 'blush').slice(0, 24),
+        seed: Number(item.seed) || 101,
+        counts: cleanCounts,
+        vase: {
+          preset: String(v.preset || 'ceramic_round').slice(0, 24),
+          neck: Number(v.neck ?? 0.44),
+          belly: Number(v.belly ?? 0.84),
+          height: Number(v.height ?? 0.56),
+          materialId: String(v.materialId || 'milk_ceramic').slice(0, 24),
+        },
+        createdAt: String(item.createdAt || new Date().toISOString()).slice(0, 40),
+      };
+      if (item.presetType) entry.presetType = String(item.presetType).slice(0, 32);
+      return entry;
+    });
 
     const res = await fetch(FIREBASE_COLLECTION_URL, {
       method: 'PUT',
@@ -230,10 +247,18 @@ export class GalleryStore {
     return true;
   }
 
-  verifyPin(pin) {
-    if (String(pin).trim() === ADMIN_PIN) {
-      this.isAdmin = true;
-      return true;
+  async verifyPin(pin) {
+    const raw = ADMIN_SALT + String(pin).trim();
+    if (window.crypto && window.crypto.subtle) {
+      const buf = new TextEncoder().encode(raw);
+      const digest = await window.crypto.subtle.digest('SHA-256', buf);
+      const hex = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      if (hex === ADMIN_PIN_HASH) {
+        this.isAdmin = true;
+        return true;
+      }
     }
     return false;
   }
