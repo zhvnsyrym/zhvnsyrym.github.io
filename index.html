@@ -71,11 +71,19 @@
       <p class="focus-note hidden" id="activeNotePreview"></p>
     </div>
 
+    <!-- SHELF NAVIGATION ARROWS (Clear left/right shelf stepping) -->
+    <button type="button" class="shelf-nav-arrow left" id="shelfPrevBtn" aria-label="Предыдущий букет">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 5.4L8.8 12l6.6 6.6-1.4 1.4-8-8 8-8z"/></svg>
+    </button>
+    <button type="button" class="shelf-nav-arrow right" id="shelfNextBtn" aria-label="Следующий букет">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 18.6L15.2 12 8.6 5.4 10 4l8 8-8 8z"/></svg>
+    </button>
+
     <!-- SHELF BOTTOM BAR (Visible in Shelf View) -->
     <nav class="shelf-bar" id="shelfBar" aria-label="Коллекция на полке">
       <div class="shelf-caption">
         <span id="shelfCountLabel">коллекция · 2</span>
-        <span class="shelf-hint">нажми на букет</span>
+        <span class="shelf-hint">тап по букету — осмотр</span>
       </div>
       <div class="shelf-strip" id="shelfStrip"></div>
 

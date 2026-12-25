@@ -216,9 +216,14 @@ export function buildBouquetInVaseUnit(item, { displayMode = 'vase' } = {}) {
     vaseObj.group.position.y = 0;
     unit.add(vaseObj.group);
 
+    // Pivot bouquet right at the vase rim so per-bouquet spring sway bends realistically at the vase mouth!
+    const swayPivot = new THREE.Group();
+    swayPivot.position.y = vaseObj.topY - 0.12;
     bouquetObj.group.scale.setScalar(bouquetScale);
-    bouquetObj.group.position.y = bouquetY;
-    unit.add(bouquetObj.group);
+    bouquetObj.group.position.y = bouquetY - (vaseObj.topY - 0.12);
+    swayPivot.add(bouquetObj.group);
+    unit.add(swayPivot);
+    unit.userData.swayPivot = swayPivot;
 
     // Grounded soft contact shadow right at y = 0.012
     const assets = getShelfAssets();
@@ -363,7 +368,17 @@ export function buildCollectorShelf(items) {
     hitTargets.push(hitMesh);
 
     root.add(slotGroup);
-    slotMeta.push({ id: item.id, x, isAddSlot: false, group: slotGroup });
+    slotMeta.push({
+      id: item.id,
+      x,
+      isAddSlot: false,
+      group: slotGroup,
+      swayPivot: arrangement.userData.swayPivot || null,
+      springX: 0,
+      springZ: 0,
+      velX: 0,
+      velZ: 0,
+    });
   });
 
   // 4. Inviting "+ next bouquet" pedestal at the right end of the shelf!

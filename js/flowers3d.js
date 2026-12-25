@@ -41,12 +41,12 @@ export const RIBBON_COLORS = [
 ];
 
 export const VASE_MATERIALS = {
-  milk_ceramic: { name: 'Молочная керамика', color: '#ede6dc', roughness: 0.38, metalness: 0.02, clearcoat: 0.55, clearcoatRoughness: 0.24, transmission: 0, opacity: 1 },
-  clear_glass: { name: 'Прозрачное стекло', color: '#e6f2f7', roughness: 0.06, metalness: 0.02, clearcoat: 1.0, clearcoatRoughness: 0.05, transmission: 0.88, opacity: 0.42, transparent: true },
-  smoked_glass: { name: 'Дымчатое стекло', color: '#7a7580', roughness: 0.09, metalness: 0.06, clearcoat: 0.9, clearcoatRoughness: 0.08, transmission: 0.62, opacity: 0.58, transparent: true },
-  terracotta: { name: 'Терракота', color: '#c47a5b', roughness: 0.78, metalness: 0.01, clearcoat: 0.08, clearcoatRoughness: 0.6, transmission: 0, opacity: 1 },
-  blush_ceramic: { name: 'Розовая керамика', color: '#e6bec8', roughness: 0.34, metalness: 0.03, clearcoat: 0.65, clearcoatRoughness: 0.20, transmission: 0, opacity: 1 },
-  matte_noir: { name: 'Матовый графит', color: '#2b272c', roughness: 0.66, metalness: 0.08, clearcoat: 0.14, clearcoatRoughness: 0.5, transmission: 0, opacity: 1 },
+  milk_ceramic: { name: 'Молочная керамика', color: '#ede6dc', roughness: 0.36, metalness: 0.02, clearcoat: 0.62, clearcoatRoughness: 0.22, opacity: 1 },
+  clear_glass: { name: 'Прозрачное стекло', color: '#e4f2f8', roughness: 0.04, metalness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.04, opacity: 0.24, transparent: true, envMapIntensity: 2.0 },
+  smoked_glass: { name: 'Дымчатое стекло', color: '#787380', roughness: 0.06, metalness: 0.08, clearcoat: 0.95, clearcoatRoughness: 0.06, opacity: 0.42, transparent: true, envMapIntensity: 1.7 },
+  terracotta: { name: 'Терракота', color: '#c47a5b', roughness: 0.78, metalness: 0.01, clearcoat: 0.08, clearcoatRoughness: 0.6, opacity: 1 },
+  blush_ceramic: { name: 'Розовая керамика', color: '#e6bec8', roughness: 0.34, metalness: 0.03, clearcoat: 0.68, clearcoatRoughness: 0.18, opacity: 1 },
+  matte_noir: { name: 'Матовый графит', color: '#2b272c', roughness: 0.64, metalness: 0.08, clearcoat: 0.16, clearcoatRoughness: 0.46, opacity: 1 },
 };
 
 // ================= PROCEDURAL BOTANICAL PETAL VEIN & SILK TEXTURES =================
@@ -110,31 +110,79 @@ function createPetalMaps() {
 
 const PETAL_MAPS = createPetalMaps();
 
-// Museum-grade velvety botanical materials (MeshPhysicalMaterial with soft grazing sheen!)
+// Shared GPU uniforms for real-time living breeze + elastic spring sway on flowers & stems (0ms CPU!)
+export const FLOWER_SHADER_UNIFORMS = {
+  uTime: { value: 0 },
+  uSway: { value: new THREE.Vector2(0, 0) },
+};
+
+function attachBotanicalMotionShader(mat, { addTranslucency = false } = {}) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = FLOWER_SHADER_UNIFORMS.uTime;
+    shader.uniforms.uSway = FLOWER_SHADER_UNIFORMS.uSway;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform vec2 uSway;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec4 wPosBot = modelMatrix * vec4(transformed, 1.0);
+        // Smooth height weight: stems rooted in vase stay anchored, blossoms above bend gracefully!
+        float flex = smoothstep(0.4, 3.6, wPosBot.y + 0.6);
+        float flexSq = flex * flex;
+        float phase = wPosBot.x * 1.45 + wPosBot.z * 1.25;
+        float breezeX = sin(uTime * 1.35 + phase) * 0.035 + sin(uTime * 2.6 + phase * 1.7) * 0.012;
+        float breezeZ = cos(uTime * 1.15 + phase * 1.2) * 0.028;
+        transformed.x += (breezeX + uSway.x) * flexSq;
+        transformed.z += (breezeZ + uSway.y) * flexSq;
+        transformed.y -= (abs(uSway.x) + abs(uSway.y)) * 0.14 * flexSq;`
+      );
+
+    if (addTranslucency) {
+      // Soft backlit Fresnel petal translucency glow (makes petals feel silky & luminous!)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `vec3 viewDirF = normalize(vViewPosition);
+        float rimF = pow(1.0 - abs(dot(normalize(normal), viewDirF)), 2.2);
+        gl_FragColor.rgb += gl_FragColor.rgb * vec3(1.08, 0.92, 0.98) * rimF * 0.24;
+        #include <dithering_fragment>`
+      );
+    }
+  };
+}
+
+// Museum-grade velvety botanical materials with GPU living breeze, spring inertia & soft Fresnel glow!
 export const SHARED_PETAL_MAT = new THREE.MeshPhysicalMaterial({
   vertexColors: true,
   map: PETAL_MAPS.map,
   bumpMap: PETAL_MAPS.bump,
   bumpScale: 0.012,
-  roughness: 0.52,
+  roughness: 0.48,
   metalness: 0.0,
-  sheen: 0.85,
-  sheenRoughness: 0.44,
-  sheenColor: new THREE.Color('#ffe8f0'),
+  sheen: 0.9,
+  sheenRoughness: 0.40,
+  sheenColor: new THREE.Color('#ffebf2'),
   emissive: new THREE.Color('#2a1520'),
   emissiveIntensity: 0.16,
   side: THREE.DoubleSide,
 });
+attachBotanicalMotionShader(SHARED_PETAL_MAT, { addTranslucency: true });
 SHARED_PETAL_MAT.userData.shared = true;
 
 export const SHARED_STEM_MAT = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.58,
+  roughness: 0.56,
   metalness: 0.02,
   emissive: new THREE.Color('#0c1b0d'),
   emissiveIntensity: 0.14,
   side: THREE.DoubleSide,
 });
+attachBotanicalMotionShader(SHARED_STEM_MAT, { addTranslucency: false });
 SHARED_STEM_MAT.userData.shared = true;
 
 // ================= FAST GEOMETRY ACCUMULATOR (WITH UV SUPPORT!) =================
@@ -1049,11 +1097,10 @@ export function buildVase({
     color: new THREE.Color(mDef.color),
     roughness: mDef.roughness,
     metalness: mDef.metalness,
-    clearcoat: mDef.clearcoat ?? 0.3,
-    clearcoatRoughness: mDef.clearcoatRoughness ?? 0.25,
-    transmission: mDef.transmission || 0,
-    thickness: mDef.transmission ? 0.55 : 0,
-    ior: 1.48,
+    clearcoat: mDef.clearcoat ?? 0.35,
+    clearcoatRoughness: mDef.clearcoatRoughness ?? 0.22,
+    envMapIntensity: mDef.envMapIntensity ?? 1.0,
+    reflectivity: mDef.transparent ? 1.0 : 0.5,
     transparent: !!mDef.transparent,
     opacity: mDef.opacity ?? 1,
     depthWrite: !mDef.transparent,

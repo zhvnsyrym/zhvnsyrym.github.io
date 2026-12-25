@@ -6,6 +6,7 @@ import {
   RIBBON_COLORS,
   VASE_PRESETS,
   VASE_MATERIALS,
+  FLOWER_SHADER_UNIFORMS,
 } from './flowers3d.js';
 import { FLOWER_CATALOG } from './presets.js';
 import { buildCollectorShelf, buildBouquetInVaseUnit, buildDustMotes } from './shelf3d.js';
@@ -46,11 +47,14 @@ const webglRenderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
   preserveDrawingBuffer: true,
 });
-webglRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+webglRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 webglRenderer.toneMapping = THREE.ACESFilmicToneMapping;
 webglRenderer.toneMappingExposure = 1.08;
 webglRenderer.shadowMap.enabled = true;
 webglRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Render static shadow map only on scene rebuilds -> massive 60 FPS GPU win!
+webglRenderer.shadowMap.autoUpdate = false;
+webglRenderer.shadowMap.needsUpdate = true;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#0e0c0f');
@@ -143,6 +147,8 @@ function rebuildShelf() {
   const minPan = shelfData.minX;
   const maxPan = shelfData.maxX;
   shelfTargetPanX = THREE.MathUtils.clamp(shelfTargetPanX, minPan, maxPan);
+  webglRenderer.shadowMap.needsUpdate = true;
+  updateShelfArrows();
 }
 
 function rebuildCloseup({ refitCamera = true } = {}) {
@@ -180,6 +186,7 @@ function rebuildCloseup({ refitCamera = true } = {}) {
   }
 
   closeupPivot.add(closeupUnit);
+  webglRenderer.shadowMap.needsUpdate = true;
   updateFocusMeta();
   syncDisplayButtons();
 }
@@ -190,6 +197,40 @@ const backShelfBtn = document.getElementById('backShelfBtn');
 const focusMeta = document.getElementById('focusMeta');
 const shelfBar = document.getElementById('shelfBar');
 const closeupBar = document.getElementById('closeupBar');
+const shelfPrevBtn = document.getElementById('shelfPrevBtn');
+const shelfNextBtn = document.getElementById('shelfNextBtn');
+
+function updateShelfArrows() {
+  const show = appState.sceneMode === 'shelf' && shelfData && shelfData.slotMeta.length > 1;
+  shelfPrevBtn.classList.toggle('hidden', !show);
+  shelfNextBtn.classList.toggle('hidden', !show);
+  if (!show) return;
+  shelfPrevBtn.disabled = shelfTargetPanX <= shelfData.minX + 0.15;
+  shelfNextBtn.disabled = shelfTargetPanX >= shelfData.maxX - 0.15;
+}
+
+function stepShelfSlot(dir) {
+  if (!shelfData || !shelfData.slotMeta.length) return;
+  const slots = shelfData.slotMeta;
+  // Find nearest slot to current pan and step cleanly to next/prev slot
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  slots.forEach((s, i) => {
+    const d = Math.abs(s.x - shelfTargetPanX);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  });
+  const nextIdx = THREE.MathUtils.clamp(bestIdx + dir, 0, slots.length - 1);
+  shelfTargetPanX = slots[nextIdx].x;
+  // Give flowers a subtle spring nudge matching step direction
+  swayVelX += -dir * 0.65;
+  updateShelfArrows();
+}
+
+shelfPrevBtn.addEventListener('click', () => stepShelfSlot(-1));
+shelfNextBtn.addEventListener('click', () => stepShelfSlot(1));
 
 function computeShelfDistance() {
   if (!shelfData) return 12.5;
@@ -240,6 +281,7 @@ function enterShelfMode({ focusId = null } = {}) {
     }
   }
   shelfTargetDist = computeShelfDistance();
+  updateShelfArrows();
 }
 
 function enterCloseupMode(item, { isDraft = false, openDrawerName = null, displayMode = 'vase' } = {}) {
@@ -254,12 +296,14 @@ function enterCloseupMode(item, { isDraft = false, openDrawerName = null, displa
   closeupPivot.visible = true;
   dustMotes.visible = false;
   scene.fog.density = 0.0;
+  stageEl.style.cursor = 'grab';
 
   brandBtn.classList.add('hidden');
   backShelfBtn.classList.remove('hidden');
   focusMeta.classList.remove('hidden');
   shelfBar.classList.add('hidden');
   closeupBar.classList.remove('hidden');
+  updateShelfArrows();
 
   rotY = 0.12;
   rotX = 0.10;
@@ -292,13 +336,24 @@ const camLook = new THREE.Vector3(0, 1.85, 0);
 const desiredPos = new THREE.Vector3();
 const desiredLook = new THREE.Vector3();
 
-// Shelf pan / parallax
+// Shelf pan / parallax & elastic flower spring physics
 let shelfPanX = 0;
+let prevShelfPanX = 0;
 let shelfTargetPanX = 0;
 let shelfDist = 12.0;
 let shelfTargetDist = 12.0;
 let shelfParallaxX = 0;
 let shelfParallaxY = 0;
+
+// Global GPU flower sway spring (damped harmonic oscillator!)
+let swayX = 0;
+let swayZ = 0;
+let swayVelX = 0;
+let swayVelZ = 0;
+let lastHoverX = 0;
+let lastHoverY = 0;
+let lastHoverRaycastMs = 0;
+let hoveredSlotId = null;
 
 // Closeup orbit / zoom
 let rotY = 0.12;
@@ -342,11 +397,49 @@ stageEl.addEventListener('pointerdown', (e) => {
 
 stageEl.addEventListener('pointermove', (e) => {
   if (!activePointers.has(e.pointerId)) {
-    // Subtle mouse parallax on desktop shelf hover
-    if (appState.sceneMode === 'shelf' && e.pointerType === 'mouse') {
+    // Living mouse-brush physics: moving cursor over flowers makes them gently lean & spring back!
+    if (e.pointerType === 'mouse') {
       const rect = stageEl.getBoundingClientRect();
-      shelfParallaxX = ((e.clientX - rect.left) / rect.width - 0.5) * 0.7;
-      shelfParallaxY = ((e.clientY - rect.top) / rect.height - 0.5) * 0.35;
+      const hdx = e.clientX - lastHoverX;
+      const hdy = e.clientY - lastHoverY;
+      lastHoverX = e.clientX;
+      lastHoverY = e.clientY;
+      const moveMag = Math.hypot(hdx, hdy);
+
+      if (appState.sceneMode === 'shelf') {
+        shelfParallaxX = ((e.clientX - rect.left) / rect.width - 0.5) * 0.65;
+        shelfParallaxY = ((e.clientY - rect.top) / rect.height - 0.5) * 0.30;
+
+        // Throttled raycast (every ~45ms) for hover cursor & per-bouquet spring brush!
+        const now = performance.now();
+        if (shelfData && (now - lastHoverRaycastMs > 45 || hoveredSlotId)) {
+          lastHoverRaycastMs = now;
+          pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          raycaster.setFromCamera(pointerNDC, camera);
+          const hits = raycaster.intersectObjects(shelfData.hitTargets, false);
+          if (hits.length) {
+            const data = hits[0].object.userData;
+            hoveredSlotId = data.id || '__add__';
+            stageEl.style.cursor = 'pointer';
+            if (data.slotType === 'bouquet' && moveMag > 0.5 && moveMag < 120) {
+              const slot = shelfData.slotMeta.find((s) => s.id === data.id);
+              if (slot) {
+                slot.velZ += THREE.MathUtils.clamp(-hdx * 0.012, -0.45, 0.45);
+                slot.velX += THREE.MathUtils.clamp(hdy * 0.008, -0.35, 0.35);
+              }
+              swayVelX += THREE.MathUtils.clamp(hdx * 0.014, -0.5, 0.5);
+            }
+          } else {
+            hoveredSlotId = null;
+            stageEl.style.cursor = 'grab';
+          }
+        }
+      } else if (moveMag > 0.5 && moveMag < 120) {
+        // Gentle air-brush sway when sweeping mouse across a bouquet in closeup mode!
+        swayVelX += THREE.MathUtils.clamp(hdx * 0.012, -0.4, 0.4);
+        swayVelZ += THREE.MathUtils.clamp(hdy * 0.010, -0.35, 0.35);
+      }
     }
     return;
   }
@@ -375,15 +468,19 @@ stageEl.addEventListener('pointermove', (e) => {
   pointerMoved += Math.hypot(dx, dy);
 
   if (appState.sceneMode === 'shelf') {
-    const panSpeed = shelfDist * 0.00145;
-    const minP = shelfData ? shelfData.minX - 0.8 : -4;
-    const maxP = shelfData ? shelfData.maxX + 0.8 : 4;
+    const panSpeed = shelfDist * 0.00155;
+    const minP = shelfData ? shelfData.minX - 0.6 : -4;
+    const maxP = shelfData ? shelfData.maxX + 0.6 : 4;
     shelfTargetPanX = THREE.MathUtils.clamp(shelfTargetPanX - dx * panSpeed, minP, maxP);
+    updateShelfArrows();
   } else {
     velY = dx * 0.0095;
     velX = dy * 0.0065;
     rotY += velY;
     rotX = THREE.MathUtils.clamp(rotX + velX, -0.52, 0.92);
+    // Elastic bouquet flex while spinning!
+    swayVelX += THREE.MathUtils.clamp(-dx * 0.018, -0.6, 0.6);
+    swayVelZ += THREE.MathUtils.clamp(-dy * 0.014, -0.5, 0.5);
   }
 });
 
@@ -419,13 +516,12 @@ stageEl.addEventListener('pointercancel', releasePointer);
 stageEl.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (appState.sceneMode === 'shelf') {
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-      const minP = shelfData ? shelfData.minX - 0.8 : -4;
-      const maxP = shelfData ? shelfData.maxX + 0.8 : 4;
-      shelfTargetPanX = THREE.MathUtils.clamp(shelfTargetPanX + e.deltaX * 0.008, minP, maxP);
-    } else {
-      shelfTargetDist = THREE.MathUtils.clamp(shelfTargetDist + e.deltaY * 0.006, 6.8, 19.0);
-    }
+    // Natural horizontal carousel scroll along the shelf with any mouse wheel or trackpad!
+    const minP = shelfData ? shelfData.minX - 0.6 : -4;
+    const maxP = shelfData ? shelfData.maxX + 0.6 : 4;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    shelfTargetPanX = THREE.MathUtils.clamp(shelfTargetPanX + delta * 0.0075, minP, maxP);
+    updateShelfArrows();
   } else {
     closeZoom = THREE.MathUtils.clamp(closeZoom + e.deltaY * 0.005, 4.0, 22.0);
   }
@@ -454,9 +550,36 @@ function animate() {
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
 
+  // Update GPU living breeze + spring sway physics (runs on GPU -> 0ms overhead!)
+  FLOWER_SHADER_UNIFORMS.uTime.value = elapsed;
+
   if (appState.sceneMode === 'shelf') {
-    shelfPanX = THREE.MathUtils.lerp(shelfPanX, shelfTargetPanX, 0.10);
-    shelfDist = THREE.MathUtils.lerp(shelfDist, shelfTargetDist, 0.10);
+    prevShelfPanX = shelfPanX;
+    shelfPanX = THREE.MathUtils.lerp(shelfPanX, shelfTargetPanX, 0.11);
+    shelfDist = THREE.MathUtils.lerp(shelfDist, shelfTargetDist, 0.11);
+    const shelfMoveVel = (shelfPanX - prevShelfPanX) / Math.max(0.008, dt);
+
+    // Inject shelf panning momentum into flower spring sway!
+    swayVelX += THREE.MathUtils.clamp(-shelfMoveVel * 0.032, -0.9, 0.9);
+
+    // Update each bouquet's independent damped spring on the shelf
+    if (shelfData?.slotMeta) {
+      const stiffness = 46;
+      const damping = 5.8;
+      for (const slot of shelfData.slotMeta) {
+        if (!slot.swayPivot) continue;
+        // Shelf motion imparts natural inertial lag to every bouquet
+        slot.velZ += THREE.MathUtils.clamp(shelfMoveVel * 0.016, -0.5, 0.5);
+        const ax = -stiffness * slot.springX - damping * slot.velX;
+        const az = -stiffness * slot.springZ - damping * slot.velZ;
+        slot.velX += ax * dt;
+        slot.velZ += az * dt;
+        slot.springX = THREE.MathUtils.clamp(slot.springX + slot.velX * dt, -0.22, 0.22);
+        slot.springZ = THREE.MathUtils.clamp(slot.springZ + slot.velZ * dt, -0.26, 0.26);
+        slot.swayPivot.rotation.x = slot.springX;
+        slot.swayPivot.rotation.z = slot.springZ;
+      }
+    }
 
     desiredPos.set(
       shelfPanX + shelfParallaxX,
@@ -470,7 +593,6 @@ function animate() {
     camera.position.copy(camPos);
     camera.lookAt(camLook);
 
-    // Subtle organic breathing of dust motes & gentle shimmer of the '+' pedestal ring
     const posAttr = dustMotes.geometry.attributes.position;
     const { phases, basePos } = dustMotes.userData;
     for (let i = 0; i < phases.length; i++) {
@@ -504,7 +626,6 @@ function animate() {
     closeupPivot.rotation.x = rotX;
     closeupPivot.position.y = Math.sin(elapsed * 1.3) * 0.035;
 
-    // Shift look slightly downward when mobile drawer is open so bouquet stays nicely visible above drawer!
     const drawerOffsetY = (appState.activeDrawer && window.innerWidth < 860) ? -0.95 : 0.0;
     const drawerOffsetX = (appState.activeDrawer && window.innerWidth >= 860) ? 1.15 : 0.0;
 
@@ -516,6 +637,15 @@ function animate() {
     camera.position.copy(camPos);
     camera.lookAt(camLook);
   }
+
+  // Integrate global GPU petal/stem spring oscillator
+  const gStiff = 42;
+  const gDamp = 5.4;
+  swayVelX += (-gStiff * swayX - gDamp * swayVelX) * dt;
+  swayVelZ += (-gStiff * swayZ - gDamp * swayVelZ) * dt;
+  swayX = THREE.MathUtils.clamp(swayX + swayVelX * dt, -0.32, 0.32);
+  swayZ = THREE.MathUtils.clamp(swayZ + swayVelZ * dt, -0.32, 0.32);
+  FLOWER_SHADER_UNIFORMS.uSway.value.set(swayX, swayZ);
 
   if (appState.renderMode === 'ascii') {
     asciiRenderer.render(webglRenderer, scene, camera, elapsed);
