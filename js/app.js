@@ -423,12 +423,9 @@ stageEl.addEventListener('pointermove', (e) => {
             hoveredSlotId = data.id || '__add__';
             stageEl.style.cursor = 'pointer';
             if (data.slotType === 'bouquet' && moveMag > 0.5 && moveMag < 120) {
-              const slot = shelfData.slotMeta.find((s) => s.id === data.id);
-              if (slot) {
-                slot.velZ += THREE.MathUtils.clamp(-hdx * 0.012, -0.45, 0.45);
-                slot.velX += THREE.MathUtils.clamp(hdy * 0.008, -0.35, 0.35);
-              }
-              swayVelX += THREE.MathUtils.clamp(hdx * 0.014, -0.5, 0.5);
+              // Gentle organic breeze rustle when brushing across blooms (zero stiff pendulum lean!)
+              swayVelX += THREE.MathUtils.clamp(hdx * 0.009, -0.25, 0.25);
+              swayVelZ += THREE.MathUtils.clamp(hdy * 0.007, -0.20, 0.20);
             }
           } else {
             hoveredSlotId = null;
@@ -559,27 +556,8 @@ function animate() {
     shelfDist = THREE.MathUtils.lerp(shelfDist, shelfTargetDist, 0.11);
     const shelfMoveVel = (shelfPanX - prevShelfPanX) / Math.max(0.008, dt);
 
-    // Inject shelf panning momentum into flower spring sway!
-    swayVelX += THREE.MathUtils.clamp(-shelfMoveVel * 0.032, -0.9, 0.9);
-
-    // Update each bouquet's independent damped spring on the shelf
-    if (shelfData?.slotMeta) {
-      const stiffness = 46;
-      const damping = 5.8;
-      for (const slot of shelfData.slotMeta) {
-        if (!slot.swayPivot) continue;
-        // Shelf motion imparts natural inertial lag to every bouquet
-        slot.velZ += THREE.MathUtils.clamp(shelfMoveVel * 0.016, -0.5, 0.5);
-        const ax = -stiffness * slot.springX - damping * slot.velX;
-        const az = -stiffness * slot.springZ - damping * slot.velZ;
-        slot.velX += ax * dt;
-        slot.velZ += az * dt;
-        slot.springX = THREE.MathUtils.clamp(slot.springX + slot.velX * dt, -0.22, 0.22);
-        slot.springZ = THREE.MathUtils.clamp(slot.springZ + slot.velZ * dt, -0.26, 0.26);
-        slot.swayPivot.rotation.x = slot.springX;
-        slot.swayPivot.rotation.z = slot.springZ;
-      }
-    }
+    // Subtle traveling rustle wave across bloom tops when gliding the shelf (stems stay rooted in vase!)
+    swayVelX += THREE.MathUtils.clamp(-shelfMoveVel * 0.014, -0.35, 0.35);
 
     desiredPos.set(
       shelfPanX + shelfParallaxX,
@@ -638,13 +616,13 @@ function animate() {
     camera.lookAt(camLook);
   }
 
-  // Integrate global GPU petal/stem spring oscillator
-  const gStiff = 42;
-  const gDamp = 5.4;
+  // Integrate gentle organic GPU blossom rustle spring (clamped tight so blooms never clip vases!)
+  const gStiff = 38;
+  const gDamp = 6.2;
   swayVelX += (-gStiff * swayX - gDamp * swayVelX) * dt;
   swayVelZ += (-gStiff * swayZ - gDamp * swayVelZ) * dt;
-  swayX = THREE.MathUtils.clamp(swayX + swayVelX * dt, -0.32, 0.32);
-  swayZ = THREE.MathUtils.clamp(swayZ + swayVelZ * dt, -0.32, 0.32);
+  swayX = THREE.MathUtils.clamp(swayX + swayVelX * dt, -0.14, 0.14);
+  swayZ = THREE.MathUtils.clamp(swayZ + swayVelZ * dt, -0.14, 0.14);
   FLOWER_SHADER_UNIFORMS.uSway.value.set(swayX, swayZ);
 
   if (appState.renderMode === 'ascii') {
@@ -947,29 +925,25 @@ function initFlowerRows() {
   });
 }
 
-// Size quick-presets (9 / 19 / 35 / 51 stems!)
-document.querySelectorAll('#sizePresetRow .chip').forEach((btn) => {
+// Curated non-judgmental mood presets (no awkward "small vs grand" labels!)
+const MOOD_PRESETS = {
+  tender: { counts: { ranunculus: 5, peony: 3, matthiola: 2 }, palette: 'blush', wrap: 'vellum' },
+  lush: { counts: { peony_rose: 16, matthiola: 4, eucalyptus: 3 }, palette: 'cream', wrap: 'celine' },
+  garden: { counts: { daisy: 7, tulip: 6, eucalyptus: 4 }, palette: 'butter', wrap: 'craft' },
+  clear: { counts: {}, palette: 'blush', wrap: 'vellum' },
+};
+
+document.querySelectorAll('#moodPresetRow .chip').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const targetTotal = Number(btn.dataset.size) || 19;
+    const m = MOOD_PRESETS[btn.dataset.mood];
+    if (!m) return;
     detachFromOfficialIfNeeded();
-    const counts = { ...(appState.bouquet.counts || {}) };
-    const activeKeys = FLOWER_CATALOG.map((f) => f.id).filter((id) => (counts[id] || 0) > 0);
-    const keys = activeKeys.length ? activeKeys : ['peony_rose', 'ranunculus', 'matthiola'];
-
-    const currentSum = keys.reduce((s, k) => s + (counts[k] || 1), 0);
-    const nextCounts = {};
-    let assigned = 0;
-    keys.forEach((k, idx) => {
-      const base = counts[k] || 1;
-      const val = idx === keys.length - 1
-        ? Math.max(1, targetTotal - assigned)
-        : Math.max(1, Math.round((base / currentSum) * targetTotal));
-      nextCounts[k] = Math.min(45, val);
-      assigned += nextCounts[k];
-    });
-
-    appState.bouquet.counts = nextCounts;
-    if (appState.isDraft) appState.bouquet.subtitle = buildAutoSubtitle(nextCounts);
+    appState.bouquet.counts = { ...m.counts };
+    if (btn.dataset.mood !== 'clear') {
+      appState.bouquet.palette = m.palette;
+      appState.bouquet.wrap = m.wrap;
+    }
+    if (appState.isDraft) appState.bouquet.subtitle = buildAutoSubtitle(appState.bouquet.counts);
     syncBuilderUI();
     rebuildCloseup({ refitCamera: true });
   });
@@ -991,10 +965,6 @@ function syncBuilderUI() {
     }
   });
   flowerTotalHint.textContent = `${total} шт.`;
-
-  document.querySelectorAll('#sizePresetRow .chip').forEach((c) => {
-    c.classList.toggle('active', Math.abs(Number(c.dataset.size) - total) <= 2);
-  });
 
   saveBouquetBtn.textContent = appState.isDraft
     ? `Поставить на полку как ${store.nextNumberLabel()}`
@@ -1403,12 +1373,19 @@ if (bootParams.get('view') === 'closeup') {
     big.subtitle = 'гранд · 51';
     big.palette = 'blush';
     big.counts = { peony_rose: 25, ranunculus: 14, peony: 8, matthiola: 4 };
-    enterCloseupMode(big, { isDraft: true, displayMode: 'vase' });
+    enterCloseupMode(big, { isDraft: true, displayMode: 'vase', openDrawerName: bootParams.get('drawer') || null });
   } else {
-    enterCloseupMode(item, { isDraft: false, displayMode: bootParams.get('display') || 'vase' });
+    enterCloseupMode(item, {
+      isDraft: false,
+      displayMode: bootParams.get('display') || 'vase',
+      openDrawerName: bootParams.get('drawer') || null,
+    });
   }
   camPos.set(0, closeZoom * 0.30, closeZoom);
   camLook.set(0, 0, 0);
+  if (bootParams.get('export') === '1') {
+    setTimeout(() => document.getElementById('instaxOpenBtn').click(), 650);
+  }
 } else {
   enterShelfMode();
   shelfPanX = shelfTargetPanX;

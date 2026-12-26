@@ -200,30 +200,30 @@ export function buildBouquetInVaseUnit(item, { displayMode = 'vase' } = {}) {
   let bouquetObj = null;
 
   if (vaseObj && vaseObj.group) {
-    // Convert vase rim & bottom into bouquet local coordinates so stems pinch cleanly INSIDE the vase neck!
+    // Two-level stem containment inside vase: narrowest neck pinch (at 80% height) + mouth rim!
     const bouquetY = vaseObj.topY + 0.30;
-    const localRimY = (vaseObj.topY - 0.14 - bouquetY) / bouquetScale;
-    const localBottomY = (0.20 - bouquetY) / bouquetScale;
+    const localNeckY = (vaseObj.topY * 0.82 - bouquetY) / bouquetScale;
+    const localRimY = (vaseObj.topY - 0.04 - bouquetY) / bouquetScale;
+    const localBottomY = (0.18 - bouquetY) / bouquetScale;
     const localNeckR = vaseObj.neckRadius / bouquetScale;
 
     bouquetObj = buildBouquetFromConfig(item, {
       showWrap: false,
-      neckPinchY: localRimY,
-      neckPinchRadius: localNeckR,
+      neckPinchY: localNeckY,
+      neckPinchRadius: localNeckR * 0.90,
+      collarY: localRimY,
+      collarRadius: localNeckR * 0.95,
       stemBottomY: localBottomY,
     });
 
     vaseObj.group.position.y = 0;
     unit.add(vaseObj.group);
 
-    // Pivot bouquet right at the vase rim so per-bouquet spring sway bends realistically at the vase mouth!
-    const swayPivot = new THREE.Group();
-    swayPivot.position.y = vaseObj.topY - 0.12;
+    // NO rigid pendulum hinge! Stems stay physically rooted inside the vase;
+    // organic per-flower rustling happens smoothly above the vase rim in GPU vertex shader!
     bouquetObj.group.scale.setScalar(bouquetScale);
-    bouquetObj.group.position.y = bouquetY - (vaseObj.topY - 0.12);
-    swayPivot.add(bouquetObj.group);
-    unit.add(swayPivot);
-    unit.userData.swayPivot = swayPivot;
+    bouquetObj.group.position.y = bouquetY;
+    unit.add(bouquetObj.group);
 
     // Grounded soft contact shadow right at y = 0.012
     const assets = getShelfAssets();
@@ -373,11 +373,6 @@ export function buildCollectorShelf(items) {
       x,
       isAddSlot: false,
       group: slotGroup,
-      swayPivot: arrangement.userData.swayPivot || null,
-      springX: 0,
-      springZ: 0,
-      velX: 0,
-      velZ: 0,
     });
   });
 

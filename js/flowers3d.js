@@ -132,19 +132,24 @@ function attachBotanicalMotionShader(mat, { addTranslucency = false } = {}) {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vec4 wPosBot = modelMatrix * vec4(transformed, 1.0);
-        // Smooth height weight: stems rooted in vase stay anchored, blossoms above bend gracefully!
-        float flex = smoothstep(0.4, 3.6, wPosBot.y + 0.6);
-        float flexSq = flex * flex;
-        float phase = wPosBot.x * 1.45 + wPosBot.z * 1.25;
-        float breezeX = sin(uTime * 1.35 + phase) * 0.035 + sin(uTime * 2.6 + phase * 1.7) * 0.012;
-        float breezeZ = cos(uTime * 1.15 + phase * 1.2) * 0.028;
-        transformed.x += (breezeX + uSway.x) * flexSq;
-        transformed.z += (breezeZ + uSway.y) * flexSq;
-        transformed.y -= (abs(uSway.x) + abs(uSway.y)) * 0.14 * flexSq;`
+        // Strictly anchored inside the vase/wrap below y=2.15 so stems NEVER leave the vase wall!
+        // Only the upper blooms & tips gently rustle organically ("колосятся") with per-flower phase!
+        float flex = smoothstep(2.05, 4.15, wPosBot.y);
+        float flexCurve = flex * flex;
+        float p1 = wPosBot.x * 2.6 + wPosBot.z * 2.2;
+        float p2 = wPosBot.x * 4.7 - wPosBot.z * 3.9 + wPosBot.y * 1.6;
+        // Multi-harmonic natural rustling breeze (each flower bobs at its own gentle rhythm!)
+        float rustleX = sin(uTime * 1.45 + p1) * 0.036 + sin(uTime * 2.85 + p2) * 0.016;
+        float rustleZ = cos(uTime * 1.25 + p1 * 1.15) * 0.032 + cos(uTime * 2.45 + p2) * 0.014;
+        float rustleY = sin(uTime * 1.9 + p2) * 0.012;
+        // Soft traveling phase-shifted response to shelf motion / mouse brush (no stiff pendulum!)
+        float phaseMod = 0.72 + 0.38 * sin(p1 * 1.3);
+        transformed.x += (rustleX + uSway.x * phaseMod) * flexCurve;
+        transformed.z += (rustleZ + uSway.y * phaseMod) * flexCurve;
+        transformed.y += rustleY * flexCurve;`
       );
 
     if (addTranslucency) {
-      // Soft backlit Fresnel petal translucency glow (makes petals feel silky & luminous!)
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <dithering_fragment>',
         `vec3 viewDirF = normalize(vViewPosition);
@@ -771,32 +776,34 @@ export function buildDaisy({ main = '#ffffff', center = '#f8c33c', scale = 1, ra
   return mesh;
 }
 
-// ================= 7. HYDRANGEA (Plump dome of 32 overlapping veined florets) =================
+// ================= 7. HYDRANGEA (Plump cloud of 44 overlapping veined florets — matches palette cleanly!) =================
 export function buildHydrangea({ main = '#cdb9f2', outer = '#f1ebff', scale = 1, rand = Math.random } = {}) {
   const acc = new GeometryAccumulator();
-  const fGeo = getRoundedPetal('hyd_v4', {
-    width: 0.15,
-    length: 0.17,
+  const fGeo = getRoundedPetal('hyd_v5', {
+    width: 0.16,
+    length: 0.18,
     cup: 0.028,
     curl: 0.02,
     ruffle: 0.008,
     roundCap: 0.58,
-    baseShade: 0.72,
+    baseShade: 0.78,
     tipShade: 1.06,
     segW: 4,
     segL: 4,
   });
 
-  acc.add(getSphere('hyd_core_v4', 0.23, 8, 6), { pos: [0, 0.15, 0], color: '#8872ba' });
+  // Softly shaded core matching the hydrangea's OWN palette (NEVER a random purple ball!)
+  const coreCol = new THREE.Color(main).multiplyScalar(0.84);
+  acc.add(getSphere('hyd_core_v5', 0.20, 8, 6), { pos: [0, 0.14, 0], color: '#' + coreCol.getHexString() });
 
-  const count = 32;
+  const count = 42;
   const dummy = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
-    const phi = Math.acos(1 - ((i + 0.5) / count) * 1.15);
+    const phi = Math.acos(1 - ((i + 0.5) / count) * 1.18);
     const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-    const rad = 0.35 + (rand() - 0.5) * 0.04;
+    const rad = 0.30 + (rand() - 0.5) * 0.04;
     const x = Math.sin(phi) * Math.cos(theta) * rad;
-    const y = Math.cos(phi) * rad * 0.85 + 0.14;
+    const y = Math.cos(phi) * rad * 0.85 + 0.15;
     const z = Math.sin(phi) * Math.sin(theta) * rad;
 
     dummy.position.set(x, y, z);
@@ -857,10 +864,10 @@ export function buildEucalyptus({ scale = 1, rand = Math.random } = {}) {
   return mesh;
 }
 
-// ================= MERGED STEMS + BOTANICAL LEAVES (VASE-NECK AWARE — ZERO POKE-THROUGH!) =================
+// ================= MERGED STEMS + BOTANICAL LEAVES (STRICTLY CONTAINED INSIDE VASE & WRAP!) =================
 export function buildStemsAndLeaves(
   stemSpecs,
-  { addLeaves = true, rand = Math.random, neckPinchY = null, neckPinchRadius = null } = {}
+  { addLeaves = true, rand = Math.random, neckPinchY = null, neckPinchRadius = null, collarY = null, collarRadius = null } = {}
 ) {
   const acc = new GeometryAccumulator();
   const leafGeo = getCachedLeaf('stem_leaf_v4', { width: 0.22, length: 0.58, arch: 0.12 });
@@ -870,38 +877,45 @@ export function buildStemsAndLeaves(
     let curve;
 
     if (neckPinchY !== null && neckPinchRadius !== null) {
-      // Route stem physically through the vase mouth so ZERO stems ever clip through ceramic/glass walls!
+      // Two-point containment: strictly inside the narrowest waist/neck AND safely inside the upper rim/collar!
       const horizR = Math.hypot(end.x, end.z) || 0.001;
-      const maxNeckR = Math.max(0.10, neckPinchRadius * 0.78);
+      const maxNeckR = Math.max(0.08, neckPinchRadius * 0.68);
       const scaleNeck = Math.min(1, maxNeckR / horizR);
       const neckPt = new THREE.Vector3(end.x * scaleNeck, neckPinchY, end.z * scaleNeck);
 
-      const maxBotR = Math.max(0.08, neckPinchRadius * 0.62);
+      const maxBotR = Math.max(0.06, neckPinchRadius * 0.56);
       const botScale = Math.min(1, maxBotR / Math.max(0.001, Math.hypot(start.x, start.z)));
       const safeStart = new THREE.Vector3(start.x * botScale, start.y, start.z * botScale);
 
-      const upperMid = new THREE.Vector3().lerpVectors(neckPt, end, 0.55);
-      curve = new THREE.CatmullRomCurve3([safeStart, neckPt, upperMid, end]);
+      if (collarY !== null && collarRadius !== null && collarY > neckPinchY + 0.1) {
+        const maxColR = Math.max(maxNeckR, collarRadius * 0.72);
+        const colScale = Math.min(1, maxColR / horizR);
+        const colPt = new THREE.Vector3(end.x * colScale, collarY, end.z * colScale);
+        curve = new THREE.CatmullRomCurve3([safeStart, neckPt, colPt, end]);
+      } else {
+        const upperMid = new THREE.Vector3().lerpVectors(neckPt, end, 0.52);
+        curve = new THREE.CatmullRomCurve3([safeStart, neckPt, upperMid, end]);
+      }
     } else {
       const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
-      mid.x *= 0.80;
-      mid.z *= 0.80;
+      mid.x *= 0.62;
+      mid.z *= 0.62;
       curve = new THREE.QuadraticBezierCurve3(start, mid, end);
     }
 
-    const tubeGeo = new THREE.TubeGeometry(curve, 9, 0.025, 5, false);
+    const tubeGeo = new THREE.TubeGeometry(curve, 10, 0.024, 5, false);
     acc.add(tubeGeo, { color });
     tubeGeo.dispose();
 
     if (addLeaves && leafCount > 0) {
       for (let k = 0; k < leafCount; k++) {
-        const t = neckPinchY !== null ? (0.68 + k * 0.12) : (0.48 + k * 0.18 + (rand() - 0.5) * 0.06);
-        const pt = curve.getPoint(Math.min(0.84, Math.max(0.35, t)));
+        const t = neckPinchY !== null ? (0.76 + k * 0.08) : (0.52 + k * 0.16);
+        const pt = curve.getPoint(Math.min(0.86, Math.max(0.42, t)));
         const outAng = Math.atan2(end.z, end.x) + (k % 2 === 0 ? 0.55 : -0.55);
         acc.add(leafGeo, {
           pos: [pt.x, pt.y, pt.z],
-          rot: [1.02 + rand() * 0.22, -outAng + Math.PI / 2, 0],
-          scale: 0.72 + rand() * 0.28,
+          rot: [1.02 + rand() * 0.20, -outAng + Math.PI / 2, 0],
+          scale: 0.68 + rand() * 0.24,
           color: '#5a9452',
         });
       }

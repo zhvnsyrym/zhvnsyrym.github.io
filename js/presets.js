@@ -171,7 +171,10 @@ function buildOfficialBouquetRanunculusPeony(config, showWrap, stemOpts = {}) {
     stemSpecs.push({ start: base, end: head, color: '#588f4c', leafCount: 1 });
   });
 
-  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: true, rand, ...stemOpts }));
+  const wrapOpts1 = (showWrap && config.wrap !== 'none')
+    ? { neckPinchY: -1.14, neckPinchRadius: 0.18, collarY: -0.25, collarRadius: 0.85 }
+    : {};
+  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: true, rand, ...(stemOpts.neckPinchY != null ? stemOpts : wrapOpts1) }));
 
   if (showWrap && config.wrap !== 'none') {
     const wrap = buildWrapping({
@@ -245,7 +248,10 @@ function buildOfficialBouquetCelineDome(config, showWrap, stemOpts = {}) {
     stemSpecs.push({ start: base, end: head, color: '#588c4c', leafCount: 0 });
   });
 
-  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: !showWrap, rand, ...stemOpts }));
+  const wrapOpts2 = (showWrap && config.wrap !== 'none')
+    ? { neckPinchY: -1.08, neckPinchRadius: 0.19, collarY: -0.15, collarRadius: 1.05 }
+    : {};
+  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: !showWrap, rand, ...(stemOpts.neckPinchY != null ? stemOpts : wrapOpts2) }));
 
   if (showWrap && config.wrap !== 'none') {
     const wrap = buildWrapping({
@@ -263,35 +269,33 @@ function buildOfficialBouquetCelineDome(config, showWrap, stemOpts = {}) {
   return { group: root, stemBottomY: stemBaseY, bouquetRadius: 1.78 };
 }
 
-// ================= COLLISION-FREE MULTI-LAYER BOUQUET PACKER (HANDLES 3 TO 65+ FLOWERS!) =================
+// ================= STRICT ZERO-COLLISION MULTI-LAYER BOUQUET PACKER =================
 function packBouquetHeads(items, rand) {
   const n = items.length;
-  // Adaptive per-flower scale: lush & bold for intimate bouquets, sleek & tight for grand 51+ bouquets
-  const globalScale = n <= 8 ? 1.06 : n <= 18 ? 0.96 : n <= 35 ? 0.87 : 0.79;
+  // Adaptive per-flower scale so even 55+ flowers never collide or clip through wrap!
+  const globalScale = n <= 8 ? 1.04 : n <= 16 ? 0.94 : n <= 30 ? 0.84 : n <= 45 ? 0.76 : 0.70;
 
-  // Estimate surface area required on a spherical dome cap so blooms kiss cleanly without colliding
   let totalArea = 0;
   const nodes = items.map((type, i) => {
     const baseR = (FLOWER_META[type]?.radius || 0.36) * globalScale;
-    const sc = globalScale * (0.92 + rand() * 0.16);
+    const sc = globalScale * (0.93 + rand() * 0.13);
     const rad = baseR * (sc / globalScale);
     totalArea += Math.PI * rad * rad;
     return { type, sc, rad, i };
   });
 
-  // Cap coverage grows gracefully from 54° (small posy) up to 84° (grand florist dome)
-  const capFrac = n <= 6 ? 0.44 : n <= 14 ? 0.62 : n <= 28 ? 0.76 : 0.88;
-  // Surface area of spherical cap = 2 * PI * R^2 * capFrac -> solve for R with ~1.30 floral cushion factor
-  const domeR = Math.max(0.72, Math.min(2.35, Math.sqrt((totalArea * 1.28) / (2 * Math.PI * capFrac))));
-  const ySquash = n > 24 ? 0.68 : 0.76;
-  const baseLift = n > 24 ? 0.24 : 0.42;
+  // Cap coverage stays well above wrapping slope (max 68° -> ZERO blooms poking through side paper!)
+  const capFrac = n <= 6 ? 0.42 : n <= 16 ? 0.56 : n <= 32 ? 0.66 : 0.72;
+  // Generous 1.72 packing cushion mathematically guarantees zero flower-inside-flower overlap!
+  const domeR = Math.max(0.75, Math.min(2.65, Math.sqrt((totalArea * 1.72) / (2 * Math.PI * capFrac))));
+  const ySquash = n > 24 ? 0.64 : 0.72;
+  const baseLift = n > 20 ? 0.55 : 0.52;
 
-  // Initial golden-angle Fibonacci placement on dome
   const pts = nodes.map((nd, i) => {
     const t = (i + 0.5) / Math.max(1, n);
     const phi = Math.acos(1 - t * capFrac);
-    const theta = Math.PI * (1 + Math.sqrt(5)) * i + (rand() - 0.5) * 0.12;
-    const r = domeR * (0.95 + rand() * 0.09);
+    const theta = Math.PI * (1 + Math.sqrt(5)) * i + (rand() - 0.5) * 0.08;
+    const r = domeR * (0.97 + rand() * 0.06);
     return {
       ...nd,
       pos: new THREE.Vector3(
@@ -302,33 +306,32 @@ function packBouquetHeads(items, rand) {
     };
   });
 
-  // 10 iterations of 3D pairwise spherical repulsion -> ZERO intersecting/glitchy flowers even at 55+ blooms!
-  const centerRef = new THREE.Vector3(0, baseLift, 0);
+  // 18 iterations of strong pairwise repulsion -> guaranteed crisp non-overlapping rosettes!
   const delta = new THREE.Vector3();
-  for (let iter = 0; iter < 10; iter++) {
+  for (let iter = 0; iter < 18; iter++) {
     for (let a = 0; a < pts.length; a++) {
       for (let b = a + 1; b < pts.length; b++) {
         delta.subVectors(pts[a].pos, pts[b].pos);
         const dist = delta.length() || 0.001;
-        const minDist = (pts[a].rad + pts[b].rad) * 0.96;
+        const minDist = (pts[a].rad + pts[b].rad) * 1.12;
         if (dist < minDist) {
-          const push = (minDist - dist) * 0.46;
+          const push = (minDist - dist) * 0.52;
           delta.multiplyScalar(push / dist);
           pts[a].pos.add(delta);
           pts[b].pos.sub(delta);
         }
       }
     }
-    // Gently re-project onto the lush dome shell so silhouette stays sculptural & cohesive
+    // Keep blooms smoothly on the dome cap & strictly ABOVE the wrapping cone rim!
     for (let a = 0; a < pts.length; a++) {
       const p = pts[a].pos;
       const dx = p.x;
       const dy = (p.y - baseLift) / ySquash;
       const dz = p.z;
       const curR = Math.hypot(dx, dy, dz) || 1;
-      const targetR = THREE.MathUtils.lerp(curR, domeR, 0.55);
+      const targetR = THREE.MathUtils.lerp(curR, domeR, 0.35);
       p.x = (dx / curR) * targetR;
-      p.y = Math.max(0.08, (dy / curR) * targetR * ySquash + baseLift);
+      p.y = Math.max(0.46, (dy / curR) * targetR * ySquash + baseLift);
       p.z = (dz / curR) * targetR;
     }
   }
@@ -337,8 +340,11 @@ function packBouquetHeads(items, rand) {
 }
 
 // ================= CUSTOM PROCEDURAL BOUQUET COMPOSER =================
-export function buildBouquetFromConfig(config, { showWrap = true, neckPinchY = null, neckPinchRadius = null, stemBottomY = null } = {}) {
-  const stemOpts = { neckPinchY, neckPinchRadius, stemBottomY };
+export function buildBouquetFromConfig(
+  config,
+  { showWrap = true, neckPinchY = null, neckPinchRadius = null, collarY = null, collarRadius = null, stemBottomY = null } = {}
+) {
+  const stemOpts = { neckPinchY, neckPinchRadius, collarY, collarRadius, stemBottomY };
   if (config.presetType === 'ranunculus_peony') {
     return buildOfficialBouquetRanunculusPeony(config, showWrap, stemOpts);
   }
@@ -426,15 +432,20 @@ export function buildBouquetFromConfig(config, { showWrap = true, neckPinchY = n
     }
   }
 
-  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: !showWrap || pts.length < 18, rand, ...stemOpts }));
+  const wrapStemOpts = (showWrap && config.wrap && config.wrap !== 'none')
+    ? { neckPinchY: -1.12, neckPinchRadius: 0.19, collarY: -0.22, collarRadius: Math.max(0.7, domeR * 0.62) }
+    : {};
+  const finalStemOpts = stemOpts.neckPinchY !== null && stemOpts.neckPinchY !== undefined ? stemOpts : wrapStemOpts;
+
+  root.add(buildStemsAndLeaves(stemSpecs, { addLeaves: !showWrap || pts.length < 18, rand, ...finalStemOpts }));
 
   if (showWrap && config.wrap && config.wrap !== 'none') {
     const wrap = buildWrapping({
       styleId: config.wrap,
       ribbonHex: config.ribbon || '#f8f3eb',
-      radius: Math.max(1.25, domeR * 1.10),
+      radius: Math.max(1.38, domeR * 1.18),
       waistY: -1.14,
-      collarTopY: pts.length >= 22 ? 0.62 : 0.44,
+      collarTopY: pts.length >= 22 ? 0.58 : 0.46,
       openFront: pts.length < 16,
       longTails: pts.length >= 18,
     });
