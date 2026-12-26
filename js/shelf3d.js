@@ -200,19 +200,21 @@ export function buildBouquetInVaseUnit(item, { displayMode = 'vase' } = {}) {
   let bouquetObj = null;
 
   if (vaseObj && vaseObj.group) {
-    // Two-level stem containment inside vase: narrowest neck pinch (at 80% height) + mouth rim!
+    // Use the vase's EXACT physical minimum inner neck radius & height so stems NEVER clip even at 0% neck + 100% belly!
     const bouquetY = vaseObj.topY + 0.30;
-    const localNeckY = (vaseObj.topY * 0.82 - bouquetY) / bouquetScale;
-    const localRimY = (vaseObj.topY - 0.04 - bouquetY) / bouquetScale;
+    const pinchWorldY = vaseObj.neckY ?? (vaseObj.topY * 0.82);
+    const localNeckY = (pinchWorldY - bouquetY) / bouquetScale;
+    const localRimY = (vaseObj.topY - 0.02 - bouquetY) / bouquetScale;
     const localBottomY = (0.18 - bouquetY) / bouquetScale;
     const localNeckR = vaseObj.neckRadius / bouquetScale;
+    const localRimR = (vaseObj.rimRadius ?? vaseObj.neckRadius) / bouquetScale;
 
     bouquetObj = buildBouquetFromConfig(item, {
       showWrap: false,
       neckPinchY: localNeckY,
-      neckPinchRadius: localNeckR * 0.90,
+      neckPinchRadius: localNeckR * 0.86,
       collarY: localRimY,
-      collarRadius: localNeckR * 0.95,
+      collarRadius: localRimR * 0.90,
       stemBottomY: localBottomY,
     });
 

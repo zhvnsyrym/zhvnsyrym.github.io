@@ -877,25 +877,41 @@ export function buildStemsAndLeaves(
     let curve;
 
     if (neckPinchY !== null && neckPinchRadius !== null) {
-      // Two-point containment: strictly inside the narrowest waist/neck AND safely inside the upper rim/collar!
+      // Strictly contained inside the vase's ACTUAL narrowest neck AND mouth rim with zero Catmull-Rom overshoot!
       const horizR = Math.hypot(end.x, end.z) || 0.001;
-      const maxNeckR = Math.max(0.08, neckPinchRadius * 0.68);
+      const maxNeckR = Math.max(0.05, neckPinchRadius * 0.66 - 0.035);
       const scaleNeck = Math.min(1, maxNeckR / horizR);
       const neckPt = new THREE.Vector3(end.x * scaleNeck, neckPinchY, end.z * scaleNeck);
 
-      const maxBotR = Math.max(0.06, neckPinchRadius * 0.56);
+      const maxBotR = Math.max(0.05, maxNeckR * 0.85);
       const botScale = Math.min(1, maxBotR / Math.max(0.001, Math.hypot(start.x, start.z)));
       const safeStart = new THREE.Vector3(start.x * botScale, start.y, start.z * botScale);
 
-      if (collarY !== null && collarRadius !== null && collarY > neckPinchY + 0.1) {
-        const maxColR = Math.max(maxNeckR, collarRadius * 0.72);
-        const colScale = Math.min(1, maxColR / horizR);
-        const colPt = new THREE.Vector3(end.x * colScale, collarY, end.z * colScale);
-        curve = new THREE.CatmullRomCurve3([safeStart, neckPt, colPt, end]);
-      } else {
-        const upperMid = new THREE.Vector3().lerpVectors(neckPt, end, 0.52);
-        curve = new THREE.CatmullRomCurve3([safeStart, neckPt, upperMid, end]);
+      // Extra mid-neck anchor just below rim prevents Catmull-Rom spline from bowing outward through narrow necks!
+      const rawColR = (collarRadius !== null && collarRadius !== undefined) ? collarRadius : neckPinchRadius;
+      const maxColR = Math.max(0.05, Math.min(rawColR * 0.68 - 0.035, maxNeckR * 1.18));
+      const colY = (collarY !== null && collarY !== undefined && collarY > neckPinchY + 0.06)
+        ? collarY
+        : neckPinchY + 0.18;
+      const colScale = Math.min(1, maxColR / horizR);
+      const colPt = new THREE.Vector3(end.x * colScale, colY, end.z * colScale);
+
+      // Build sampled polyline and hard-clamp every point below collarY so stems NEVER exit the neck wall
+      const rawCurve = new THREE.CatmullRomCurve3([safeStart, neckPt, colPt, end], false, 'centripetal', 0.5);
+      const sampled = rawCurve.getPoints(12);
+      const maxAllowR = Math.min(maxNeckR, maxColR) + 0.015;
+      for (let si = 0; si < sampled.length; si++) {
+        const pt = sampled[si];
+        if (pt.y <= colY + 0.04) {
+          const r = Math.hypot(pt.x, pt.z);
+          if (r > maxAllowR && r > 0.0001) {
+            const k = maxAllowR / r;
+            pt.x *= k;
+            pt.z *= k;
+          }
+        }
       }
+      curve = new THREE.CatmullRomCurve3(sampled, false, 'centripetal', 0.5);
     } else {
       const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
       mid.x *= 0.62;
@@ -1069,6 +1085,10 @@ export function buildVase({
   pts.push(new THREE.Vector2(rBase * 0.90, 0.02));
   pts.push(new THREE.Vector2(rBase, 0.07));
 
+  let actualMinNeckR = Infinity;
+  let actualNeckY = h * 0.82;
+  const fluteInset = spec.fluted ? 0.93 : 1.0;
+
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const y = 0.08 + t * (h - 0.08);
@@ -1082,12 +1102,23 @@ export function buildVase({
       const neckPinch = Math.exp(-Math.pow((t - 0.82) / 0.16, 2));
       r = THREE.MathUtils.lerp(rBase, rRim, t) + bellyCurve * (rBelly - rBase) * 0.84 - neckPinch * (rBelly - rNeck) * 0.54;
     }
-    pts.push(new THREE.Vector2(Math.max(0.20, r), y));
+    const clampedR = Math.max(0.28, r);
+    pts.push(new THREE.Vector2(clampedR, y));
+
+    if (t >= 0.45) {
+      const innerWallR = clampedR * fluteInset;
+      if (innerWallR < actualMinNeckR) {
+        actualMinNeckR = innerWallR;
+        actualNeckY = y;
+      }
+    }
   }
 
-  // Smooth lip rolling inside the mouth
-  pts.push(new THREE.Vector2(Math.max(0.16, rRim - 0.05), h + 0.02));
-  pts.push(new THREE.Vector2(Math.max(0.14, rRim - 0.09), h - 0.18));
+  // Smooth lip rolling inside the mouth (keep inner lip >= actualMinNeckR so mouth never pinches tighter unexpectedly)
+  const rimInnerR = Math.max(0.22, Math.min(rRim - 0.07, actualMinNeckR));
+  pts.push(new THREE.Vector2(Math.max(0.24, rRim - 0.04), h + 0.02));
+  pts.push(new THREE.Vector2(rimInnerR, h - 0.16));
+  actualMinNeckR = Math.min(actualMinNeckR, rimInnerR);
 
   const radialSegs = spec.fluted ? 64 : 44;
   const geo = new THREE.LatheGeometry(pts, radialSegs);
@@ -1158,5 +1189,12 @@ export function buildVase({
     group.add(meniscus);
   }
 
-  return { group, topY: h, neckRadius: rNeck, totalHeight: h };
+  return {
+    group,
+    topY: h,
+    neckRadius: actualMinNeckR,
+    neckY: actualNeckY,
+    rimRadius: rimInnerR,
+    totalHeight: h,
+  };
 }
